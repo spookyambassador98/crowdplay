@@ -16,7 +16,7 @@ test('redeem spends coins once and grants the badge', () => {
   account.coins = 1000;
   const r = shop.redeem(account, 'badge-bolt');
   assert.ok(r.ok);
-  assert.equal(account.coins, 700);
+  assert.equal(account.coins, 800);
   assert.equal(account.equipped, '⚡');
   assert.ok(account.achievements.includes('collector'));
   const again = shop.redeem(account, 'badge-bolt');

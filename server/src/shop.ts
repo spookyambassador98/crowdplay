@@ -17,7 +17,7 @@ export interface Item {
 }
 
 export const CATALOG: Item[] = [
-  { sku: 'badge-bolt', name: 'Bolt badge', desc: 'A ⚡ next to your name on every leaderboard', price: 300, kind: 'coins', badge: '⚡' },
+  { sku: 'badge-bolt', name: 'Bolt badge', desc: 'A ⚡ next to your name on every leaderboard', price: 200, kind: 'coins', badge: '⚡' },
   { sku: 'badge-crown', name: 'Crown badge', desc: 'A 👑 next to your name. Flex responsibly', price: 1200, kind: 'coins', badge: '👑' },
   { sku: 'badge-flame', name: 'Flame badge', desc: 'A 🔥 for streak lovers', price: 600, kind: 'coins', badge: '🔥' },
   { sku: 'badge-gem', name: 'Gem badge', desc: 'A 💎 for collectors', price: 2500, kind: 'coins', badge: '💎' },

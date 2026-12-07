@@ -70,6 +70,7 @@ export class Room {
   private version = 0;
   private lastSentVersion = -1;
   private lastViewerCount = -1;
+  private lastAnswerCount = -1;
   private phase: 'idle' | 'question' | 'armed' | 'reveal' = 'idle';
   private timers = new Set<NodeJS.Timeout>();
   private tickTimer: NodeJS.Timeout;
@@ -476,13 +477,15 @@ export class Room {
 
   private tick(): void {
     const viewers = this.viewerCount;
-    if (this.version === this.lastSentVersion && viewers === this.lastViewerCount) return;
+    const answers = this.round?.answers.size ?? 0;
+    if (this.version === this.lastSentVersion && viewers === this.lastViewerCount && answers === this.lastAnswerCount) return;
     this.flushLeaderboard();
   }
 
   private flushLeaderboard(): void {
     this.lastSentVersion = this.version;
     this.lastViewerCount = this.viewerCount;
+    this.lastAnswerCount = this.round?.answers.size ?? 0;
     this.broadcast(this.leaderboardFrame());
     if (this.hosts.size && this.round) {
       const frame = JSON.stringify({

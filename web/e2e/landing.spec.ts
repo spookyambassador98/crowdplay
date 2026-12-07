@@ -1,0 +1,18 @@
+import { test, expect } from './fixtures';
+
+test('landing shows the live room and leads to play', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('ONE HOST.');
+  await expect(page.getByTestId('hero-live')).toContainText('ROOM LIVE');
+  await page.getByTestId('cta-play').click();
+  await expect(page).toHaveURL(/\/play/);
+  await expect(page.getByTestId('room-code')).toHaveText('LIVE');
+  await expect(page.getByTestId('player-name')).toHaveText(/fan-/);
+});
+
+test('build notes page renders the architecture and protocol', async ({ page }) => {
+  await page.goto('/how');
+  await expect(page.getByRole('img', { name: 'Architecture diagram' })).toBeVisible();
+  await expect(page.getByText('Serialize once, send N times.')).toBeVisible();
+  await expect(page.getByText('client → server', { exact: false })).toBeVisible();
+});
