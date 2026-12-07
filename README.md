@@ -36,6 +36,8 @@ Stripe webhook locally: `stripe listen --forward-to localhost:8787/api/stripe/we
 
 ## Deploy
 
+- **Server → Render** (Free plan, no card). New → Blueprint → this repo; `render.yaml` builds `server/Dockerfile`. Set `WEB_ORIGIN` to the Vercel URL. To stop the free instance from sleeping, add a free uptime monitor (e.g. UptimeRobot, 5-minute interval) on `https://<service>.onrender.com/health`. Guest accounts reset when the instance restarts.
+
 - **Server → Railway** (Free plan works). New project → Deploy from GitHub repo → `crowdplay`. `railway.json` points the build at `server/Dockerfile` and the health check at `/health`. Generate a public domain in the service's Networking tab. Variables: `WEB_ORIGIN` = the Vercel URL, `HOST_KEY` = any secret, optionally `STRIPE_SECRET_KEY` (`sk_test_…`) and `STRIPE_WEBHOOK_SECRET`. The free plan sleeps the service after a few idle minutes; the first visitor wakes it. SQLite lives in `/tmp`, so guest accounts reset on redeploy.
 - **Web → Vercel**. Import the repo, Root Directory `web`, env `NEXT_PUBLIC_API_URL` = the Railway URL (`https://…up.railway.app`).
 

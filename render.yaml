@@ -1,0 +1,17 @@
+# Render Blueprint for the realtime server (Free plan, no card).
+# The free plan sleeps after 15 min without inbound requests; an uptime
+# monitor hitting /health every 5-10 min keeps it awake (see README).
+services:
+  - type: web
+    name: crowdplay-server
+    runtime: docker
+    plan: free
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: HOST_KEY
+        generateValue: true
+      - key: WEB_ORIGIN
+        sync: false
