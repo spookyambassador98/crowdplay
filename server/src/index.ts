@@ -7,6 +7,7 @@ import { Room, type Player, type RoundKind } from './room.js';
 import { CATALOG, HttpError, Shop } from './shop.js';
 import { ACHIEVEMENTS, levelFor } from './progression.js';
 import { QUESTIONS } from './questions.js';
+import { startKeepalive } from './keepalive.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const ORIGINS = (process.env.WEB_ORIGIN ?? 'http://localhost:3000').split(',').map((s) => s.trim());
@@ -327,6 +328,7 @@ server.listen(PORT, () => {
   console.log(`crowdplay server on :${PORT}  (main room ${MAIN_ROOM}, bots ${MAIN_BOTS}, tick ${TICK_MS}ms)`);
   if (!process.env.HOST_KEY) console.log(`main room host key: ${main.hostKey}`);
   console.log(`stripe: ${shop.stripe ? 'test mode' : 'not configured'}`);
+  startKeepalive();
 });
 
 function shutdown() {

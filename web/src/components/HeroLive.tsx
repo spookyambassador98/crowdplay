@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { API_URL } from '@/lib/api';
+import { afterFirstInput } from '@/lib/afterFirstInput';
 
 const CrowdCanvas = dynamic(() => import('./CrowdCanvas'), { ssr: false });
 
@@ -12,14 +13,13 @@ interface RoomInfo {
   phase: string;
 }
 
-/** WebGL crowd + live counter. The canvas loads after the page is idle so it never blocks first paint. */
+/** WebGL crowd + live counter. The canvas loads on first input (or a few seconds after load) so it never blocks first paint or first input. */
 export function HeroLive() {
   const [ready, setReady] = useState(false);
   const [info, setInfo] = useState<RoomInfo | null>(null);
 
   useEffect(() => {
-    const start = () => setReady(true);
-    const id = 'requestIdleCallback' in window ? requestIdleCallback(start, { timeout: 2500 }) : setTimeout(start, 1200);
+    const cancelCanvas = afterFirstInput(() => setReady(true));
     let stop = false;
     const poll = async () => {
       try {
@@ -31,7 +31,7 @@ export function HeroLive() {
     poll();
     return () => {
       stop = true;
-      if (typeof id === 'number' && 'cancelIdleCallback' in window) cancelIdleCallback(id);
+      cancelCanvas();
     };
   }, []);
 

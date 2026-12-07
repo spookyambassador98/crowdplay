@@ -1,17 +1,18 @@
 'use client';
 
 import { useEffect } from 'react';
+import { afterFirstInput } from '@/lib/afterFirstInput';
 
 /**
  * Scroll motion for the landing page only. GSAP, ScrollTrigger and Lenis load
- * after the page is interactive and are skipped under prefers-reduced-motion.
+ * on first input (or shortly after load) and are skipped under prefers-reduced-motion.
  */
 export function LandingMotion() {
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     let cleanup = () => {};
     let cancelled = false;
-    const t = setTimeout(async () => {
+    const cancelStart = afterFirstInput(async () => {
       const [{ gsap }, { ScrollTrigger }, { default: Lenis }] = await Promise.all([
         import('gsap'),
         import('gsap/ScrollTrigger'),
@@ -57,10 +58,10 @@ export function LandingMotion() {
         gsap.ticker.remove(tick);
         lenis.destroy();
       };
-    }, 400);
+    }, 3000);
     return () => {
       cancelled = true;
-      clearTimeout(t);
+      cancelStart();
       cleanup();
     };
   }, []);
