@@ -1,0 +1,85 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { API_URL } from '@/lib/api';
+
+interface Chapter {
+  n: string;
+  name: string;
+  count: string;
+}
+
+/**
+ * Fixed HUD over the landing page: monogram, nav, a live "people playing now"
+ * pulse from the real LIVE room, and a chapter meter that reads the crowd
+ * count of the section in the middle of the screen. Blends with
+ * `difference`, so it stays legible over light and dark.
+ */
+export function Hud() {
+  const [chapter, setChapter] = useState<Chapter>({ n: '00', name: 'THE CROWD', count: '1,000,000' });
+  const [live, setLive] = useState<number | null>(null);
+
+  useEffect(() => {
+    const sections = [...document.querySelectorAll<HTMLElement>('[data-chapter]')];
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          const d = (e.target as HTMLElement).dataset;
+          setChapter({ n: d.chapter!, name: d.name ?? '', count: d.count ?? '' });
+        }
+      },
+      { rootMargin: '-50% 0px -50% 0px' },
+    );
+    sections.forEach((s) => io.observe(s));
+    const onCount = (e: Event) => setChapter((c) => ({ ...c, count: (e as CustomEvent<string>).detail }));
+    window.addEventListener('cp:count', onCount);
+
+    let stop = false;
+    const poll = async () => {
+      try {
+        const r = await fetch(`${API_URL}/api/rooms/LIVE`);
+        if (r.ok && !stop) setLive((await r.json()).viewers);
+      } catch {}
+      if (!stop) setTimeout(poll, 8000);
+    };
+    const t = setTimeout(poll, 1500);
+    return () => {
+      stop = true;
+      clearTimeout(t);
+      io.disconnect();
+      window.removeEventListener('cp:count', onCount);
+    };
+  }, []);
+
+  return (
+    <header className="cpx-hud pointer-events-none fixed inset-x-0 top-0 z-50 text-paper mix-blend-difference">
+      <div className="flex items-start justify-between gap-4 px-4 py-4 sm:px-8 sm:py-6">
+        <Link href="/" className="pointer-events-auto font-display text-sm font-black tracking-tight" data-cursor="Home" aria-label="Crowdplay home">
+          C<span className="font-serif font-normal italic">p</span>
+          <span className="ml-2 hidden font-mono text-[10px] font-normal tracking-[0.3em] sm:inline">CROWDPLAY</span>
+        </Link>
+        <nav className="pointer-events-auto flex items-center gap-4 font-mono text-[11px] tracking-[0.2em] sm:gap-6">
+          <Link href="/play" data-cursor="Play">PLAY</Link>
+          <Link href="/host" data-cursor="Host" className="hidden sm:inline">HOST</Link>
+          <Link href="/how" data-cursor="Read">BUILD</Link>
+          <span className="hidden items-center gap-2 md:flex" data-testid="hud-live">
+            <span className="cp-pulse h-1.5 w-1.5 rounded-full bg-paper" />
+            {live === null ? 'LIVE' : `${live.toLocaleString('en-US')} WATCHING`}
+          </span>
+        </nav>
+      </div>
+      <div className="fixed bottom-4 left-4 font-mono text-[10px] tracking-[0.3em] sm:bottom-6 sm:left-8" aria-hidden>
+        <p className="opacity-60">CH {chapter.n} / 05</p>
+        <p className="mt-1 text-[11px]">{chapter.name}</p>
+      </div>
+      <div className="fixed bottom-4 right-4 text-right font-mono text-[10px] tracking-[0.3em] sm:bottom-6 sm:right-8" aria-hidden>
+        <p className="opacity-60">IN THE ROOM</p>
+        <p className="mt-1 font-display text-base font-black tracking-normal tabular-nums sm:text-lg" data-testid="hud-count">
+          {chapter.count}
+        </p>
+      </div>
+    </header>
+  );
+}

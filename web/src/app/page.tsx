@@ -1,30 +1,34 @@
 import Link from 'next/link';
-import { HeroLive } from '@/components/HeroLive';
+import { Scene } from '@/landing/Scene';
+import { Preloader } from '@/landing/Preloader';
+import { Hud } from '@/landing/Hud';
+import { Cursor } from '@/landing/Cursor';
+import { HoldToy } from '@/landing/HoldToy';
+import { Ring, ringCards } from '@/landing/Ring';
 import { LandingMotion } from '@/components/LandingMotion';
-import { MeasuredNumbers } from '@/components/MeasuredNumbers';
 
-function SplitHeadline({ text, className }: { text: string; className?: string }) {
+function SplitHeadline({ text, delay = 0 }: { text: string; delay?: number }) {
   let i = 0;
   return (
-    <span className={className}>
+    <>
       <span className="sr-only">{text}</span>
       {text.split(' ').map((word, w) => (
-        <span key={w} className="inline-block whitespace-nowrap" aria-hidden>
+        <span key={w} className="inline-block overflow-hidden whitespace-nowrap pb-[0.08em] align-bottom" aria-hidden>
           {word.split('').map((ch) => (
-            <span key={i} className="cp-char inline-block" style={{ animationDelay: `${120 + i++ * 28}ms` }}>
+            <span key={i} className="cp-char inline-block" style={{ animationDelay: `${delay + i++ * 34}ms` }}>
               {ch}
             </span>
           ))}
-          &nbsp;
+          {w < text.split(' ').length - 1 ? ' ' : ''}
         </span>
       ))}
-    </span>
+    </>
   );
 }
 
 function Ignite({ text }: { text: string }) {
   return (
-    <p data-ignite className="text-balance font-display text-3xl font-bold leading-[1.15] sm:text-5xl">
+    <p data-ignite className="text-balance font-display text-[8.5vw] font-bold leading-[1.08] sm:text-6xl">
       <span className="sr-only">{text}</span>
       {text.split(' ').map((w, i) => (
         <span key={i} data-w className="inline-block" aria-hidden>
@@ -35,115 +39,183 @@ function Ignite({ text }: { text: string }) {
   );
 }
 
-const chapters = [
-  {
-    tag: '01 · THREE LIVE SHOWS',
-    title: 'Last one standing, crowd vs host, the million button',
-    body: 'A thousand enter and half go dark every stage until one is left. Everyone steers one runner by vote while the host drops walls. Hold the button longest while the host throws bait, fake countdowns and earthquakes. One opens every show.',
-    href: '/play',
-    cta: 'Enter the next show',
-    color: 'text-hot',
-  },
-  {
-    tag: '02 · LIVE',
-    title: 'One host, everyone at once',
-    body: 'The host starts a quiz or a press-first round. Every phone gets it in the same frame, answers race in, and the top ten re-sorts ten times a second.',
-    href: '/play',
-    cta: 'Join the live room',
-    color: 'text-volt',
-  },
-  {
-    tag: '03 · PROGRESSION',
-    title: 'Points, streaks, achievements',
-    body: 'Speed-weighted points, a streak multiplier for correct runs, daily streaks, levels and nine achievements that unlock mid-round.',
-    href: '/account',
-    cta: 'See your account',
-    color: 'text-sky',
-  },
-  {
-    tag: '04 · SHOP',
-    title: 'Rewards in one tap',
-    body: 'Coins earned live buy leaderboard badges instantly. Coin packs check out through Stripe in test mode, with webhook fulfilment that runs exactly once.',
-    href: '/shop',
-    cta: 'Open the shop',
-    color: 'text-hot',
-  },
-  {
-    tag: '05 · BUILT',
-    title: 'How it was made',
-    body: 'Architecture, the decisions that keep fan-out cheap, the load test method and every number with how it was measured.',
-    href: '/how',
-    cta: 'Read the build notes',
-    color: 'text-sun',
-  },
-];
+function Kicker({ n, children }: { n: string; children: React.ReactNode }) {
+  return (
+    <p className="font-mono text-[11px] tracking-[0.35em] text-paper/60">
+      <span className="text-volt">{n}</span>&nbsp;&nbsp;/&nbsp;&nbsp;{children}
+    </p>
+  );
+}
 
 export default function Home() {
+  const cards = ringCards();
   return (
-    <>
+    <div className="cpx-landing">
+      <Scene />
+      <Preloader />
+      <Hud />
+      <Cursor />
       <LandingMotion />
-      <section className="relative isolate flex min-h-[calc(100dvh-3.5rem)] flex-col items-center justify-center overflow-hidden px-4 pb-24 pt-16 text-center">
-        <HeroLive />
-        <p className="relative mt-6 font-mono text-[11px] tracking-[0.35em] text-mute">REALTIME LIVE CHALLENGES · UNOFFICIAL CONCEPT</p>
-        <h1 className="relative mt-5 max-w-5xl font-display text-[13vw] font-black leading-[0.92] tracking-tight sm:text-7xl lg:text-8xl">
-          <SplitHeadline text="ONE HOST." />
+      <div className="cpx-vignette" aria-hidden />
+
+      {/* 00 · The crowd */}
+      <section data-chapter="00" data-name="THE CROWD" data-count="1,000,000" className="relative flex min-h-[100svh] flex-col justify-end px-4 pb-24 pt-28 sm:px-8 sm:pb-24">
+        <p className="cpx-rise font-mono text-[11px] tracking-[0.35em] text-paper/60">REALTIME LIVE SHOWS · UNOFFICIAL CONCEPT</p>
+        <h1 className="mt-5 font-display text-[16.5vw] font-black leading-[0.84] tracking-[-0.03em] sm:text-[11vw]">
+          <SplitHeadline text="ONE HOST." delay={150} />
           <br />
-          <SplitHeadline text="A MILLION" />{' '}
-          <span className="cp-char inline-block font-serif font-normal italic tracking-normal cp-iris" style={{ animationDelay: '520ms' }}>
-            thumbs.
+          <SplitHeadline text="A MILLION" delay={480} />
+          <br className="sm:hidden" />
+          <span className="inline-block overflow-hidden pb-[0.1em] align-bottom sm:ml-[0.25em]">
+            <span className="cp-char inline-block font-serif font-normal italic tracking-normal cp-iris" style={{ animationDelay: '820ms' }}>
+              thumbs.
+            </span>
           </span>
         </h1>
-        <p className="relative mt-6 max-w-xl text-balance text-base text-paper/75 sm:text-lg">
-          The host starts a round. Everyone answers in the same second. The leaderboard moves while you watch.
+        <div className="cpx-rise mt-10 flex flex-wrap items-end justify-between gap-6 sm:mt-12">
+          <p className="max-w-sm text-balance text-base leading-relaxed text-paper/70 sm:text-lg">
+            Everyone plays the same second. Three live shows built for a crowd the size of a city.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/play" data-magnetic data-cursor="Play" data-testid="cta-play" className="cpx-cta cpx-cta-solid">
+              Enter the live room
+            </Link>
+            <Link href="/host" data-magnetic data-cursor="Host" className="cpx-cta">
+              Host a show
+            </Link>
+          </div>
+        </div>
+        <p className="cpx-rise cpx-scrollcue mt-14 hidden font-mono text-[10px] tracking-[0.35em] text-paper/40 sm:block" aria-hidden>
+          SCROLL
         </p>
-        <div className="relative mt-9 flex flex-wrap justify-center gap-3">
-          <Link
-            href="/play"
-            className="rounded-full bg-volt px-7 py-4 font-display text-sm font-bold text-ink shadow-[0_0_60px_-12px] shadow-volt transition hover:scale-[1.04]"
-            data-testid="cta-play"
-          >
-            Join the live round
-          </Link>
-          <Link href="/host" className="rounded-full border border-line bg-ink/60 px-7 py-4 font-display text-sm font-bold backdrop-blur transition hover:border-paper/40">
-            Host a room
-          </Link>
+      </section>
+
+      <section data-chapter="00" data-name="THE CROWD" data-count="1,000,000" className="mx-auto max-w-6xl px-4 py-[24vh] sm:px-8">
+        <Ignite text="Every point of light is a seat. Every seat is a person with a thumb on the screen, playing the same second as you." />
+      </section>
+
+      {/* 01 · Last One Standing (pinned, scrubbed) */}
+      <section id="cp-survive" data-chapter="01" data-name="LAST ONE STANDING" data-count="1,000" className="relative flex h-[100svh] flex-col justify-between px-4 pb-24 pt-24 sm:px-8">
+        <Kicker n="01">LAST ONE STANDING</Kicker>
+        <div>
+          <p id="cp-survive-count" className="font-display text-[27vw] font-black leading-[0.78] tracking-[-0.04em] tabular-nums sm:text-[18vw]">
+            1,000
+          </p>
+          <div className="mt-6 flex items-center gap-4">
+            <div className="cpx-meter" aria-hidden>
+              <span id="cp-survive-bar" />
+            </div>
+            <p id="cp-survive-stage" className="font-mono text-[11px] tracking-[0.3em] text-paper/70">
+              STAGE 0 · EVERYONE IN
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h2 className="max-w-xl font-display text-3xl font-bold leading-[1.02] sm:text-5xl">
+            A thousand in. Half go dark <span className="font-serif font-normal italic cp-iris">every stage.</span>
+          </h2>
+          <p className="max-w-xs text-sm leading-relaxed text-paper/60">
+            Tap on green, or find the match. Early, wrong or slow is out. The server keeps the clock, so nobody wins on lag.
+          </p>
         </div>
       </section>
 
-      <section className="mx-auto max-w-5xl px-4 py-28 sm:px-6 sm:py-40">
-        <Ignite text="Every viewer is a point of light. Every answer is a race to the top ten. Nothing waits for a refresh." />
+      {/* 02 · Crowd vs Host */}
+      <section id="cp-crowd" data-chapter="02" data-name="CROWD VS HOST" data-count="1,000,000" className="relative h-[200svh]">
+        <div className="sticky top-0 flex h-[100svh] flex-col justify-center px-4 sm:px-8">
+          <Kicker n="02">CROWD VS HOST</Kicker>
+          <h2 className="mt-6 max-w-5xl font-display text-[12vw] font-black leading-[0.88] tracking-[-0.03em] sm:text-[7.5vw]">
+            Everyone steers <span className="font-serif font-normal italic tracking-normal cp-iris">one runner.</span>
+          </h2>
+          <div className="mt-10 grid max-w-xl grid-cols-3 gap-2 sm:gap-3" aria-hidden>
+            {['←', '↑', '→'].map((a, i) => (
+              <div key={a} className="cpx-vote">
+                <span className="cpx-vote-fill" data-vote={i} />
+                <span className="relative font-display text-3xl font-black sm:text-5xl">{a}</span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-6 max-w-sm text-sm leading-relaxed text-paper/60">
+            The biggest side moves it, every 1.7 seconds. The host watches where you lean and drops a wall there.
+          </p>
+        </div>
       </section>
 
-      <section className="mx-auto grid max-w-6xl gap-4 px-4 pb-28 sm:grid-cols-2 sm:px-6">
-        {chapters.map((c, i) => (
-          <Link
-            key={c.tag}
-            href={c.href}
-            data-rise
-            className={`group flex min-h-[260px] flex-col rounded-3xl border bg-ink-2 p-6 transition hover:border-paper/30 sm:p-8 ${
-              i === 0 ? 'border-hot/40 sm:col-span-2' : 'border-line'
-            }`}
-          >
-            <p className={`font-mono text-[11px] tracking-[0.3em] ${c.color}`}>{c.tag}</p>
-            <h2 className="mt-4 font-display text-2xl font-bold sm:text-3xl">{c.title}</h2>
-            <p className="mt-3 text-sm leading-relaxed text-mute">{c.body}</p>
-            <span className="mt-auto pt-6 text-sm font-semibold">
-              {c.cta} <span className="inline-block transition group-hover:translate-x-1">→</span>
-            </span>
+      {/* 03 · The Million Button */}
+      <section id="cp-hold" data-chapter="03" data-name="THE MILLION BUTTON" data-count="1,000,000" className="relative grid min-h-[100svh] place-items-center px-4 py-28 sm:px-8">
+        <div className="grid w-full max-w-6xl items-center gap-14 md:grid-cols-[1.15fr_1fr]">
+          <div>
+            <Kicker n="03">THE MILLION BUTTON</Kicker>
+            <h2 className="mt-6 font-display text-[13vw] font-black leading-[0.86] tracking-[-0.03em] sm:text-[6.8vw]">
+              Last finger <span className="font-serif font-normal italic tracking-normal cp-iris">wins.</span>
+            </h2>
+            <p className="mt-6 max-w-sm text-sm leading-relaxed text-paper/60">
+              Try it right here. In the real show the host throws bait, fake countdowns and earthquakes to make you let go.
+            </p>
+          </div>
+          <HoldToy />
+        </div>
+      </section>
+
+      {/* 04 · Built to hold (pinned 3D orbit) */}
+      <section id="cp-ring" data-chapter="04" data-name="BUILT TO HOLD" data-count={cards[0]?.v ?? '1,000,000'} className="relative flex h-[100svh] flex-col overflow-hidden px-4 pb-24 pt-24 sm:px-8">
+        <div className="relative z-10 flex flex-wrap items-start justify-between gap-6">
+          <div>
+            <Kicker n="04">MEASURED, NOT PROMISED</Kicker>
+            <h2 className="mt-6 font-display text-5xl font-black leading-[0.9] tracking-[-0.03em] sm:text-7xl">
+              Built to <span className="font-serif font-normal italic tracking-normal cp-iris">hold.</span>
+            </h2>
+          </div>
+          <div className="cpx-glass hidden w-full max-w-xs sm:block" data-testid="ring-panel">
+            <p id="cp-ring-n" className="font-mono text-[10px] tracking-[0.3em] text-paper/50">
+              01 / {String(cards.length).padStart(2, '0')}
+            </p>
+            <p id="cp-ring-detail" className="mt-3 min-h-[3.5em] text-sm leading-relaxed text-paper/80">
+              {cards[0]?.detail}
+            </p>
+            <Link href="/how" className="mt-4 inline-block font-mono text-[11px] tracking-[0.2em] underline underline-offset-4" data-cursor="Method">
+              METHOD + RAW OUTPUT
+            </Link>
+          </div>
+        </div>
+        <Ring cards={cards} />
+        <script
+          type="application/json"
+          id="cp-ring-data"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(cards.map((c) => ({ v: c.v, detail: c.detail }))) }}
+        />
+      </section>
+
+      {/* 05 · You */}
+      <section id="cp-finale" data-chapter="05" data-name="AND THEN, YOU" data-count="1" className="relative flex min-h-[110svh] flex-col items-center justify-center px-4 pb-24 text-center sm:px-8">
+        <Kicker n="05">AND THEN THERE IS ONE</Kicker>
+        <h2 className="mt-6 font-display text-[22vw] font-black leading-[0.82] tracking-[-0.04em] sm:text-[13vw]">
+          Your <span className="font-serif font-normal italic tracking-normal cp-iris">turn.</span>
+        </h2>
+        <div className="mt-12 flex flex-wrap justify-center gap-3">
+          <Link href="/play" data-magnetic data-cursor="Play" className="cpx-cta cpx-cta-solid">
+            Play now, no sign-up
           </Link>
-        ))}
-      </section>
-
-      <MeasuredNumbers />
-
-      <section className="px-4 pb-32 pt-10 text-center">
-        <p className="font-display text-4xl font-black sm:text-6xl">
-          Your <span className="font-serif font-normal italic cp-iris">turn.</span>
+          <Link href="/host" data-magnetic data-cursor="Host" className="cpx-cta">
+            Host a room
+          </Link>
+        </div>
+        <p className="mt-16 max-w-lg font-mono text-[10px] leading-loose tracking-[0.25em] text-paper/45">
+          DESIGNED AND BUILT BY RAUF PASHABAYLI, DIRECTING CLAUDE CODE. UNOFFICIAL CONCEPT.
+          <br />
+          <a href="https://github.com/spookyambassador98/crowdplay" className="underline underline-offset-4 hover:text-paper" data-cursor="Code">
+            SOURCE
+          </a>
+          &nbsp;&nbsp;·&nbsp;&nbsp;
+          <Link href="/how" className="underline underline-offset-4 hover:text-paper" data-cursor="Read">
+            HOW IT’S BUILT
+          </Link>
+          &nbsp;&nbsp;·&nbsp;&nbsp;
+          <Link href="/shop" className="underline underline-offset-4 hover:text-paper" data-cursor="Shop">
+            SHOP
+          </Link>
         </p>
-        <Link href="/play" className="mt-8 inline-block rounded-full bg-volt px-8 py-4 font-display text-sm font-bold text-ink transition hover:scale-[1.04]">
-          Play now, no sign-up
-        </Link>
       </section>
-    </>
+    </div>
   );
 }
