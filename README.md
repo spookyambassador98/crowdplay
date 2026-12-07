@@ -34,6 +34,11 @@ Environment (web): `NEXT_PUBLIC_API_URL` (default `http://localhost:8787`).
 
 Stripe webhook locally: `stripe listen --forward-to localhost:8787/api/stripe/webhook`.
 
+## Deploy
+
+- **Server → Railway** (Free plan works). New project → Deploy from GitHub repo → `crowdplay`. `railway.json` points the build at `server/Dockerfile` and the health check at `/health`. Generate a public domain in the service's Networking tab. Variables: `WEB_ORIGIN` = the Vercel URL, `HOST_KEY` = any secret, optionally `STRIPE_SECRET_KEY` (`sk_test_…`) and `STRIPE_WEBHOOK_SECRET`. The free plan sleeps the service after a few idle minutes; the first visitor wakes it. SQLite lives in `/tmp`, so guest accounts reset on redeploy.
+- **Web → Vercel**. Import the repo, Root Directory `web`, env `NEXT_PUBLIC_API_URL` = the Railway URL (`https://…up.railway.app`).
+
 ## Tests and measurements
 
 Every number on the site comes from these scripts and is written to `web/src/data/metrics.json` by `scripts/summarize.mjs`. Raw outputs are committed under `loadtest/`.
