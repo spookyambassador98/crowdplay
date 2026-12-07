@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Geist, Instrument_Serif, JetBrains_Mono, Unbounded } from 'next/font/google';
 import { Nav } from '@/components/Nav';
 import { Footer } from '@/components/Footer';
+import { HideOnHome } from '@/components/HideOnHome';
 import './globals.css';
 
 const unbounded = Unbounded({ variable: '--font-unbounded', subsets: ['latin'], weight: ['500', '700', '900'] });
@@ -25,7 +26,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="en" className={`${unbounded.variable} ${instrument.variable} ${geist.variable} ${jetbrains.variable} antialiased`}>
       <body className="flex min-h-dvh flex-col">
-        <Nav />
+        <HideOnHome>
+          <Nav />
+        </HideOnHome>
         <main className="flex-1">{children}</main>
         <Footer />
         <div className="cp-grain" aria-hidden />

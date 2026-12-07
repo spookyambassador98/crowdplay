@@ -3,7 +3,8 @@ import { test, expect } from './fixtures';
 test('landing shows the live room and leads to play', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('ONE HOST.');
-  await expect(page.getByTestId('hero-live')).toContainText('ROOM LIVE');
+  await expect(page.getByTestId('hud-live')).toContainText('WATCHING');
+  await expect(page.getByTestId('hud-count')).toHaveText('1,000,000');
   await page.getByTestId('cta-play').click();
   await expect(page).toHaveURL(/\/play/);
   await expect(page.getByTestId('room-code')).toHaveText('LIVE');

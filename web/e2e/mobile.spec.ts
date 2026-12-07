@@ -11,8 +11,8 @@ test('mobile: answer a live question with a tap', async ({ page, request }) => {
 
 test('mobile: nav fits and links work', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('navigation').getByRole('link', { name: 'Shop', exact: true }).click();
-  await expect(page).toHaveURL(/\/shop/);
+  await page.getByRole('navigation').getByRole('link', { name: 'BUILD', exact: true }).click();
+  await expect(page).toHaveURL(/\/how/);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(overflow).toBe(false);
 });
