@@ -37,9 +37,9 @@ function Ignite({ text }: { text: string }) {
 
 const chapters = [
   {
-    tag: '01 · LAST ONE STANDING',
-    title: 'A thousand in, one walks out',
-    body: 'An elimination show in rounds of reflex: tap on green, or tap the exact match. Early, wrong or late is out, and only the fastest half go on. Watch the arena go dark half at a time.',
+    tag: '01 · THREE LIVE SHOWS',
+    title: 'Last one standing, crowd vs host, the million button',
+    body: 'A thousand enter and half go dark every stage until one is left. Everyone steers one runner by vote while the host drops walls. Hold the button longest while the host throws bait, fake countdowns and earthquakes. One opens every show.',
     href: '/play',
     cta: 'Enter the next show',
     color: 'text-hot',
