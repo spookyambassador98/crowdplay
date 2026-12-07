@@ -3,6 +3,9 @@ import { RankIndex } from './rank.js';
 import { pickQuestion, QUESTIONS, type Question } from './questions.js';
 import type { Account, Store } from './db.js';
 import { buzzPoints, grant, markPlayedToday, quizPoints, type Achievement } from './progression.js';
+import { Survival, type Entrant } from './survival.js';
+import { CrowdRun } from './crowd.js';
+import { HoldOut, type Distraction } from './hold.js';
 
 export type RoundKind = 'quiz' | 'buzz';
 
@@ -42,6 +45,7 @@ interface Round {
 export const QUIZ_WINDOW_MS = 10_000;
 const BUZZ_WINDOW_MS = 3_000;
 const REVEAL_MS = 4_500;
+export const ROUNDS_PER_SHOW = 6;
 const MAX_BUFFERED = 1 << 20;
 /** Text frames, no per-message compression. */
 const SEND_OPTS = { binary: false, compress: false } as const;
@@ -54,6 +58,8 @@ export interface RoomOptions {
   tickMs?: number;
   /** Upper bound on leaderboard frames per second across all sockets. */
   frameBudget?: number;
+  /** Simulated entrants added to each Last One Standing show (on top of real players and bots). */
+  survivalSims?: number;
 }
 
 export class Room {
@@ -75,7 +81,15 @@ export class Room {
   private lastSentVersion = -1;
   private lastViewerCount = -1;
   private lastAnswerCount = -1;
-  private phase: 'idle' | 'question' | 'armed' | 'reveal' = 'idle';
+  private phase: 'idle' | 'question' | 'armed' | 'reveal' | 'survival' | 'crowd' | 'hold' = 'idle';
+  private crowd: CrowdRun | null = null;
+  private hold: HoldOut | null = null;
+  private lastLiveSig = '';
+  private survival: Survival | null = null;
+  private survivalSeq = 0;
+  private survivalThisShow = false;
+  private survivalSims: number;
+  private lastTapped = -1;
   private timers = new Set<NodeJS.Timeout>();
   private tickTimer: NodeJS.Timeout;
   private tickMs: number;
@@ -99,6 +113,7 @@ export class Room {
     this.botCount = opts.bots ?? 0;
     this.tickMs = opts.tickMs ?? 100;
     this.frameBudget = opts.frameBudget ?? 50_000;
+    this.survivalSims = opts.survivalSims ?? 0;
     this.tickTimer = setInterval(() => this.tick(), 20);
     for (let i = 0; i < this.botCount; i++) this.addBot(i);
     if (this.autopilot) this.scheduleAutopilot(2_000);
@@ -140,7 +155,10 @@ export class Room {
   leave(ws: WebSocket, player: Player | null): void {
     this.viewers.delete(ws);
     this.hosts.delete(ws);
-    if (player) player.sockets.delete(ws);
+    if (player) {
+      player.sockets.delete(ws);
+      if (player.sockets.size === 0) this.hold?.dropped(player.id);
+    }
     // Players stay on the leaderboard for the rest of the show after they disconnect.
   }
 
@@ -172,7 +190,7 @@ export class Room {
   // ---------- rounds ----------
 
   startRound(kind: RoundKind, questionId?: string): { ok: true; id: number } | { ok: false; error: string } {
-    if (this.phase === 'question' || this.phase === 'armed') return { ok: false, error: 'round_in_progress' };
+    if (this.phase !== 'idle' && this.phase !== 'reveal') return { ok: false, error: 'round_in_progress' };
     this.clearTimers();
     this.lastActivity = Date.now();
     const now = Date.now();
@@ -373,6 +391,10 @@ export class Room {
   resetShow(): void {
     this.clearTimers();
     this.round = null;
+    this.survival = null;
+    this.crowd = null;
+    this.hold = null;
+    this.survivalThisShow = false;
     this.phase = 'idle';
     this.show++;
     this.roundsInShow = 0;
@@ -389,6 +411,177 @@ export class Room {
     if (this.autopilot) this.scheduleAutopilot(3_000);
   }
 
+  // ---------- Last One Standing ----------
+
+  startSurvival(sims = 0): { ok: true; game: number; entrants: number } | { ok: false; error: string } {
+    if (this.phase !== 'idle') return { ok: false, error: 'round_in_progress' };
+    this.clearTimers();
+    this.lastActivity = Date.now();
+    const entrants: Entrant[] = [];
+    for (const p of this.players.values()) {
+      if (p.bot) entrants.push({ id: p.id, name: p.name, sim: true, skill: 0.3 + Math.random() * 0.6 });
+      else if (p.sockets.size > 0) entrants.push({ id: p.id, name: p.name, sim: false, skill: 0 });
+    }
+    const names = ['nova', 'pixel', 'blaze', 'echo', 'zest', 'orbit', 'jinx', 'comet', 'rune', 'dash', 'flux', 'volt'];
+    const n = Math.max(0, Math.min(100_000, Math.floor(sims)));
+    for (let i = 0; i < n; i++) {
+      entrants.push({ id: `sim-${i}`, name: `${names[i % names.length]}_${1000 + i} (sim)`, sim: true, skill: Math.random() });
+    }
+    if (entrants.length < 2) return { ok: false, error: 'need_two_players' };
+    const game = ++this.survivalSeq;
+    this.phase = 'survival';
+    this.survivalThisShow = true;
+    this.survival = new Survival(game, entrants, {
+      broadcast: (m) => this.broadcast(m),
+      sendTo: (id, m) => this.players.get(id)?.sockets.forEach((s) => this.send(s, m)),
+      later: (fn, ms) => this.later(fn, ms),
+      onEnd: (sum) => {
+        if (this.survival?.game !== sum.game) return;
+        for (const [id, depth] of sum.depth) {
+          const p = this.players.get(id);
+          if (!p) continue;
+          const won = sum.winner.id === id;
+          const points = depth * 100 + (won ? 500 : 0);
+          if (points > 0) this.addScore(p, points);
+          if (p.account) {
+            p.account.coins += depth * 5 + (won ? 50 : 0);
+            p.account.xp += points;
+            const unlocked = [...markPlayedToday(p.account), grant(p.account, 'first_answer')];
+            if (depth >= 5) unlocked.push(grant(p.account, 'survivor_5'));
+            if (won) unlocked.push(grant(p.account, 'last_standing'));
+            this.store.touch(p.account);
+            for (const a of unlocked) if (a) p.sockets.forEach((s) => this.send(s, { t: 'ach', a }));
+          }
+        }
+        this.finishEvent();
+      },
+    });
+    this.survival.start();
+    return { ok: true, game, entrants: entrants.length };
+  }
+
+  survivalTap(player: Player, stage: number, choice: number): void {
+    if (!this.survival) {
+      player.sockets.forEach((s) => this.send(s, { t: 'sv_ack', s: stage, ok: false, reason: 'closed' }));
+      return;
+    }
+    this.stats.answers++;
+    this.survival.tap(player.id, stage, choice);
+  }
+
+  // ---------- Crowd vs Host ----------
+
+  private eventHooks() {
+    return {
+      broadcast: (m: object) => this.broadcast(m),
+      sendTo: (id: string, m: object) => this.players.get(id)?.sockets.forEach((s) => this.send(s, m)),
+      later: (fn: () => void, ms: number) => this.later(fn, ms),
+    };
+  }
+
+  /** Points, coins and XP for a real player at the end of a headline mode. */
+  private reward(p: Player, points: number, coins: number, achievement?: string): void {
+    if (points > 0) this.addScore(p, points);
+    if (!p.account) return;
+    p.account.coins += coins;
+    p.account.xp += points;
+    const unlocked = [...markPlayedToday(p.account), grant(p.account, 'first_answer')];
+    if (achievement) unlocked.push(grant(p.account, achievement));
+    this.store.touch(p.account);
+    for (const a of unlocked) if (a) p.sockets.forEach((s) => this.send(s, { t: 'ach', a }));
+  }
+
+  private finishEvent(): void {
+    this.survival = null;
+    this.crowd = null;
+    this.hold = null;
+    this.phase = 'idle';
+    this.flushLeaderboard();
+    this.broadcast({ t: 'idle', show: this.show, roundsInShow: this.roundsInShow });
+    if (this.autopilot) this.scheduleAutopilot(2_000);
+  }
+
+  startCrowd(sims = 0, autoHost = false): { ok: true; game: number } | { ok: false; error: string } {
+    if (this.phase !== 'idle') return { ok: false, error: 'round_in_progress' };
+    this.clearTimers();
+    this.lastActivity = Date.now();
+    const game = ++this.survivalSeq;
+    this.phase = 'crowd';
+    this.survivalThisShow = true;
+    const voters = Math.max(0, Math.min(100_000, Math.floor(sims))) + this.botCount;
+    this.crowd = new CrowdRun(
+      game,
+      voters,
+      {
+        ...this.eventHooks(),
+        onEnd: (sum) => {
+          if (this.crowd?.game !== sum.game) return;
+          const won = sum.winner === 'crowd';
+          for (const [id, n] of sum.agreed) {
+            const p = this.players.get(id);
+            if (p) this.reward(p, n * 20 + (won ? 300 + sum.coins * 20 : 0), n + (won ? 30 : 0), won ? 'crowd_win' : undefined);
+          }
+          this.finishEvent();
+        },
+      },
+      autoHost,
+    );
+    this.crowd.start();
+    return { ok: true, game };
+  }
+
+  crowdVote(player: Player, dir: number): void {
+    if (!this.crowd) return;
+    this.stats.answers++;
+    this.crowd.vote(player.id, dir);
+  }
+
+  crowdTrap(lane: number): boolean {
+    return this.crowd?.trap(lane) ?? false;
+  }
+
+  // ---------- Million-dollar button ----------
+
+  startHold(sims = 0, autoHost = false): { ok: true; game: number } | { ok: false; error: string } {
+    if (this.phase !== 'idle') return { ok: false, error: 'round_in_progress' };
+    this.clearTimers();
+    this.lastActivity = Date.now();
+    const game = ++this.survivalSeq;
+    this.phase = 'hold';
+    this.survivalThisShow = true;
+    const n = Math.max(0, Math.min(100_000, Math.floor(sims))) + this.botCount;
+    this.hold = new HoldOut(
+      game,
+      n,
+      {
+        ...this.eventHooks(),
+        onEnd: (sum) => {
+          if (this.hold?.game !== sum.game) return;
+          const winnerIds = new Set(sum.winners.map((w) => w.id));
+          for (const [id, ms] of sum.held) {
+            const p = this.players.get(id);
+            const won = winnerIds.has(id);
+            if (p) this.reward(p, Math.round(ms / 100) + (won ? 500 : 0), Math.round(ms / 2000) + (won ? 50 : 0), won ? 'iron_grip' : undefined);
+          }
+          this.finishEvent();
+        },
+      },
+      autoHost,
+    );
+    this.hold.start();
+    return { ok: true, game };
+  }
+
+  holdPress(player: Player, down: boolean): void {
+    if (!this.hold) return;
+    this.stats.answers++;
+    this.hold.press(player.id, player.name, down);
+  }
+
+  holdDistract(kind: string): boolean {
+    return this.hold?.distract(kind as Distraction) ?? false;
+  }
+
   // ---------- autopilot + simulated crowd ----------
 
   private scheduleAutopilot(delay: number): void {
@@ -399,7 +592,15 @@ export class Room {
   private autopilotStep(): void {
     if (!this.autopilot) return;
     if (this.phase !== 'idle') return this.scheduleAutopilot(1_000);
-    if (this.roundsInShow >= 10) {
+    if (!this.survivalThisShow && this.roundsInShow === 0) {
+      // Every show opens with a headline mode, rotating, then regular rounds.
+      const mode = this.show % 3;
+      const out =
+        mode === 1 ? this.startSurvival(this.survivalSims) : mode === 2 ? this.startCrowd(this.survivalSims, true) : this.startHold(this.survivalSims, true);
+      if (out.ok) return this.scheduleAutopilot(5_000);
+      this.survivalThisShow = true;
+    }
+    if (this.roundsInShow >= ROUNDS_PER_SHOW) {
       this.resetShow();
       return;
     }
@@ -453,6 +654,8 @@ export class Room {
     return {
       ...this.snapshot(),
       t: 'hello',
+      sv: this.survival?.snapshot(p.id) ?? null,
+      hd: this.hold?.snapshot(p.id) ?? null,
       you: { id: p.id, name: p.name, score: p.score, rank: this.rank.rankOf(p.score), streak: p.streak },
     };
   }
@@ -469,6 +672,10 @@ export class Room {
       lb: this.leaderboardFrame(),
       autopilot: this.autopilot,
       bots: this.botCount,
+      roundsPerShow: ROUNDS_PER_SHOW,
+      sv: this.survival?.snapshot() ?? null,
+      cr: this.crowd?.snapshot() ?? null,
+      hd: this.hold?.snapshot() ?? null,
     };
   }
 
@@ -480,6 +687,9 @@ export class Room {
       players: this.players.size,
       viewers: this.viewerCount,
       answers: this.round?.answers.size ?? 0,
+      sv: this.survival ? { alive: this.survival.aliveCount, tapped: this.survival.tapped() } : null,
+      cr: this.crowd ? { tally: this.crowd.tally() } : null,
+      hd: this.hold ? { holding: this.hold.holdingCount() } : null,
       ts: Date.now(),
     };
   }
@@ -498,8 +708,24 @@ export class Room {
     if (Date.now() - this.lastFlush < this.leaderboardIntervalMs) return;
     const viewers = this.viewerCount;
     const answers = this.round?.answers.size ?? 0;
-    if (this.version === this.lastSentVersion && viewers === this.lastViewerCount && answers === this.lastAnswerCount) return;
+    const tapped = this.survival?.tapped() ?? -1;
+    const sig = this.liveSig();
+    if (
+      this.version === this.lastSentVersion &&
+      viewers === this.lastViewerCount &&
+      answers === this.lastAnswerCount &&
+      tapped === this.lastTapped &&
+      sig === this.lastLiveSig
+    )
+      return;
     this.flushLeaderboard();
+  }
+
+  /** Changes in the crowd tally or the holder count also warrant a frame. */
+  private liveSig(): string {
+    if (this.crowd) return this.crowd.tally().join(',');
+    if (this.hold) return String(this.hold.holdingCount());
+    return '';
   }
 
   private flushLeaderboard(): void {
@@ -507,6 +733,8 @@ export class Room {
     this.lastSentVersion = this.version;
     this.lastViewerCount = this.viewerCount;
     this.lastAnswerCount = this.round?.answers.size ?? 0;
+    this.lastTapped = this.survival?.tapped() ?? -1;
+    this.lastLiveSig = this.liveSig();
     this.broadcast(this.leaderboardFrame());
     if (this.hosts.size && this.round) {
       const frame = Buffer.from(JSON.stringify({
