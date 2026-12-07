@@ -1,0 +1,554 @@
+import type { WebSocket } from 'ws';
+import { RankIndex } from './rank.js';
+import { pickQuestion, QUESTIONS, type Question } from './questions.js';
+import type { Account, Store } from './db.js';
+import { buzzPoints, grant, markPlayedToday, quizPoints, type Achievement } from './progression.js';
+
+export type RoundKind = 'quiz' | 'buzz';
+
+export interface Player {
+  id: string;
+  name: string;
+  score: number;
+  streak: number;
+  bot: boolean;
+  account: Account | null;
+  sockets: Set<WebSocket>;
+  /** Equipped cosmetic shown next to the name on the leaderboard. */
+  badge: string | null;
+}
+
+interface Answer {
+  choice: number;
+  at: number;
+  points: number;
+  correct: boolean;
+}
+
+interface Round {
+  id: number;
+  kind: RoundKind;
+  question: Question | null;
+  startedAt: number;
+  /** Buzz rounds: when GO is sent. Quiz rounds: same as startedAt. */
+  goAt: number;
+  endsAt: number;
+  answers: Map<string, Answer>;
+  counts: number[];
+  falseStarts: Set<string>;
+  goSent: boolean;
+}
+
+export const QUIZ_WINDOW_MS = 10_000;
+const BUZZ_WINDOW_MS = 3_000;
+const REVEAL_MS = 4_500;
+const MAX_BUFFERED = 1 << 20;
+
+export interface RoomOptions {
+  code: string;
+  hostKey: string;
+  autopilot: boolean;
+  bots?: number;
+  tickMs?: number;
+}
+
+export class Room {
+  readonly code: string;
+  readonly hostKey: string;
+  autopilot: boolean;
+  readonly createdAt = Date.now();
+  lastActivity = Date.now();
+
+  private players = new Map<string, Player>();
+  private viewers = new Set<WebSocket>();
+  private hosts = new Set<WebSocket>();
+  private rank = new RankIndex();
+  private top: Player[] = [];
+  private round: Round | null = null;
+  private roundSeq = 0;
+  private usedQuestions = new Set<string>();
+  private version = 0;
+  private lastSentVersion = -1;
+  private lastViewerCount = -1;
+  private phase: 'idle' | 'question' | 'armed' | 'reveal' = 'idle';
+  private timers = new Set<NodeJS.Timeout>();
+  private tickTimer: NodeJS.Timeout;
+  private autopilotTimer: NodeJS.Timeout | null = null;
+  private botCount: number;
+  show = 1;
+  roundsInShow = 0;
+
+  /** Counters exposed on /api/metrics for the load test report. */
+  stats = { answers: 0, broadcasts: 0, framesSent: 0, framesDropped: 0 };
+
+  constructor(
+    private store: Store,
+    opts: RoomOptions,
+  ) {
+    this.code = opts.code;
+    this.hostKey = opts.hostKey;
+    this.autopilot = opts.autopilot;
+    this.botCount = opts.bots ?? 0;
+    this.tickTimer = setInterval(() => this.tick(), opts.tickMs ?? 100);
+    for (let i = 0; i < this.botCount; i++) this.addBot(i);
+    if (this.autopilot) this.scheduleAutopilot(2_000);
+  }
+
+  // ---------- membership ----------
+
+  join(ws: WebSocket, account: Account): Player {
+    this.lastActivity = Date.now();
+    let p = this.players.get(account.id);
+    if (!p) {
+      p = {
+        id: account.id,
+        name: account.name,
+        score: 0,
+        streak: 0,
+        bot: false,
+        account,
+        sockets: new Set(),
+        badge: account.equipped,
+      };
+      this.players.set(p.id, p);
+      this.rank.add(0);
+    }
+    p.name = account.name;
+    p.badge = account.equipped;
+    p.sockets.add(ws);
+    this.viewers.add(ws);
+    this.send(ws, this.helloFor(p));
+    return p;
+  }
+
+  joinHost(ws: WebSocket): void {
+    this.hosts.add(ws);
+    this.viewers.add(ws);
+    this.send(ws, { ...this.snapshot(), t: 'hello', host: true });
+  }
+
+  leave(ws: WebSocket, player: Player | null): void {
+    this.viewers.delete(ws);
+    this.hosts.delete(ws);
+    if (player) player.sockets.delete(ws);
+    // Players stay on the leaderboard for the rest of the show after they disconnect.
+  }
+
+  get viewerCount(): number {
+    return this.viewers.size - this.hosts.size;
+  }
+
+  get playerCount(): number {
+    return this.players.size;
+  }
+
+  private addBot(i: number): void {
+    const names = ['nova', 'pixel', 'blaze', 'echo', 'zest', 'orbit', 'jinx', 'comet', 'rune', 'dash'];
+    const id = `bot-${i}`;
+    const p: Player = {
+      id,
+      name: `${names[i % names.length]}_${100 + i} (sim)`,
+      score: 0,
+      streak: 0,
+      bot: true,
+      account: null,
+      sockets: new Set(),
+      badge: null,
+    };
+    this.players.set(id, p);
+    this.rank.add(0);
+  }
+
+  // ---------- rounds ----------
+
+  startRound(kind: RoundKind, questionId?: string): { ok: true; id: number } | { ok: false; error: string } {
+    if (this.phase === 'question' || this.phase === 'armed') return { ok: false, error: 'round_in_progress' };
+    this.clearTimers();
+    this.lastActivity = Date.now();
+    const now = Date.now();
+    const id = ++this.roundSeq;
+    this.roundsInShow++;
+    if (kind === 'quiz') {
+      const question =
+        (questionId && QUESTIONS.find((q) => q.id === questionId)) || pickQuestion(this.usedQuestions);
+      this.usedQuestions.add(question.id);
+      if (this.usedQuestions.size > 30) this.usedQuestions.clear();
+      this.round = {
+        id,
+        kind,
+        question,
+        startedAt: now,
+        goAt: now,
+        endsAt: now + QUIZ_WINDOW_MS,
+        answers: new Map(),
+        counts: question.choices.map(() => 0),
+        falseStarts: new Set(),
+        goSent: true,
+      };
+      this.phase = 'question';
+      this.broadcast(this.roundFrame());
+      this.later(() => this.reveal(), QUIZ_WINDOW_MS);
+    } else {
+      const delay = 1_500 + Math.floor(Math.random() * 2_500);
+      this.round = {
+        id,
+        kind,
+        question: null,
+        startedAt: now,
+        goAt: now + delay,
+        endsAt: now + delay + BUZZ_WINDOW_MS,
+        answers: new Map(),
+        counts: [],
+        falseStarts: new Set(),
+        goSent: false,
+      };
+      this.phase = 'armed';
+      this.broadcast(this.roundFrame());
+      this.later(() => {
+        if (!this.round || this.round.id !== id) return;
+        this.round.goAt = Date.now();
+        this.round.endsAt = this.round.goAt + BUZZ_WINDOW_MS;
+        this.round.goSent = true;
+        this.phase = 'question';
+        this.broadcast({ t: 'go', r: id, ts: this.round.goAt });
+        this.later(() => this.reveal(), BUZZ_WINDOW_MS);
+      }, delay);
+    }
+    this.scheduleBots();
+    return { ok: true, id };
+  }
+
+  answer(player: Player, roundId: number, choice: number): void {
+    const r = this.round;
+    const now = Date.now();
+    const ws = [...player.sockets];
+    const reply = (msg: object) => ws.forEach((s) => this.send(s, msg));
+    if (!r || r.id !== roundId || now > r.endsAt + 250) {
+      reply({ t: 'ack', r: roundId, ok: false, reason: 'closed' });
+      return;
+    }
+    if (r.answers.has(player.id) || r.falseStarts.has(player.id)) {
+      reply({ t: 'ack', r: roundId, ok: false, reason: 'duplicate' });
+      return;
+    }
+    if (r.kind === 'buzz' && !r.goSent) {
+      r.falseStarts.add(player.id);
+      player.streak = 0;
+      reply({ t: 'ack', r: roundId, ok: false, reason: 'false_start' });
+      return;
+    }
+
+    let correct: boolean;
+    let points: number;
+    const elapsed = now - r.goAt;
+    if (r.kind === 'quiz') {
+      if (!Number.isInteger(choice) || choice < 0 || choice >= r.counts.length) {
+        reply({ t: 'ack', r: roundId, ok: false, reason: 'bad_choice' });
+        return;
+      }
+      correct = choice === r.question!.answer;
+      r.counts[choice]++;
+      player.streak = correct ? player.streak + 1 : 0;
+      points = correct ? quizPoints(elapsed, QUIZ_WINDOW_MS, player.streak) : 0;
+    } else {
+      correct = true;
+      points = buzzPoints(elapsed);
+    }
+    r.answers.set(player.id, { choice, at: now, points, correct });
+    this.stats.answers++;
+
+    if (points > 0) this.addScore(player, points);
+    const unlocked = player.account ? this.progress(player.account, player, correct, elapsed, points) : [];
+
+    reply({
+      t: 'ack',
+      r: roundId,
+      ok: true,
+      correct,
+      points,
+      score: player.score,
+      rank: this.rank.rankOf(player.score),
+      streak: player.streak,
+      ms: elapsed,
+      v: this.version,
+      coins: player.account?.coins,
+    });
+    for (const a of unlocked) reply({ t: 'ach', a });
+  }
+
+  private progress(account: Account, player: Player, correct: boolean, elapsed: number, points: number): Achievement[] {
+    const out: Achievement[] = [];
+    const push = (a: Achievement | null) => a && out.push(a);
+    out.push(...markPlayedToday(account));
+    account.answered++;
+    if (correct) account.correct++;
+    account.coins += Math.round(points / 10);
+    account.xp += points;
+    account.bestAnswerStreak = Math.max(account.bestAnswerStreak, player.streak);
+    push(grant(account, 'first_answer'));
+    if (player.streak >= 3) push(grant(account, 'streak_3'));
+    if (player.streak >= 5) push(grant(account, 'streak_5'));
+    if (correct && this.round?.kind === 'quiz' && elapsed < 1000) push(grant(account, 'lightning'));
+    this.store.touch(account);
+    return out;
+  }
+
+  private addScore(player: Player, points: number): void {
+    const before = player.score;
+    player.score += points;
+    this.rank.move(before, player.score);
+    this.version++;
+    // Keep a sorted top-10. Scores only grow, so a player can only move up.
+    const idx = this.top.indexOf(player);
+    if (idx === -1) {
+      if (this.top.length < 10 || player.score > this.top[this.top.length - 1].score) {
+        this.top.push(player);
+      } else return;
+    }
+    this.top.sort((a, b) => b.score - a.score);
+    if (this.top.length > 10) this.top.length = 10;
+  }
+
+  private reveal(): void {
+    const r = this.round;
+    if (!r || this.phase === 'reveal') return;
+    this.phase = 'reveal';
+    // Anyone who skipped a quiz question loses their streak.
+    if (r.kind === 'quiz') {
+      for (const p of this.players.values()) if (!r.answers.has(p.id)) p.streak = 0;
+    }
+    const fastest = [...r.answers.entries()]
+      .filter(([, a]) => a.correct)
+      .sort((a, b) => a[1].at - b[1].at)
+      .slice(0, 5)
+      .map(([id, a]) => ({ n: this.players.get(id)?.name ?? '?', ms: a.at - r.goAt }));
+    this.flushLeaderboard();
+    this.broadcast({
+      t: 'reveal',
+      r: r.id,
+      kind: r.kind,
+      answer: r.question?.answer ?? null,
+      counts: r.counts,
+      answered: r.answers.size,
+      falseStarts: r.falseStarts.size,
+      fastest,
+    });
+    // Achievements that depend on the final standings.
+    this.top.slice(0, 3).forEach((p) => {
+      if (!p.account) return;
+      const a = grant(p.account, 'podium');
+      if (a) {
+        this.store.touch(p.account);
+        p.sockets.forEach((s) => this.send(s, { t: 'ach', a }));
+      }
+    });
+    if (r.kind === 'buzz') {
+      const first = [...r.answers.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      const p = first && this.players.get(first[0]);
+      if (p?.account) {
+        const a = grant(p.account, 'buzz_first');
+        if (a) {
+          this.store.touch(p.account);
+          p.sockets.forEach((s) => this.send(s, { t: 'ach', a }));
+        }
+      }
+    }
+    this.later(() => {
+      this.phase = 'idle';
+      this.round = null;
+      this.broadcast({ t: 'idle', show: this.show, roundsInShow: this.roundsInShow });
+    }, REVEAL_MS);
+  }
+
+  resetShow(): void {
+    this.clearTimers();
+    this.round = null;
+    this.phase = 'idle';
+    this.show++;
+    this.roundsInShow = 0;
+    this.rank.clear();
+    for (const p of this.players.values()) {
+      p.score = 0;
+      p.streak = 0;
+      this.rank.add(0);
+    }
+    this.top = [];
+    this.version++;
+    this.broadcast({ t: 'show', show: this.show });
+    this.flushLeaderboard();
+    if (this.autopilot) this.scheduleAutopilot(3_000);
+  }
+
+  // ---------- autopilot + simulated crowd ----------
+
+  private scheduleAutopilot(delay: number): void {
+    if (this.autopilotTimer) clearTimeout(this.autopilotTimer);
+    this.autopilotTimer = setTimeout(() => this.autopilotStep(), delay);
+  }
+
+  private autopilotStep(): void {
+    if (!this.autopilot) return;
+    if (this.phase !== 'idle') return this.scheduleAutopilot(1_000);
+    if (this.roundsInShow >= 10) {
+      this.resetShow();
+      return;
+    }
+    const kind: RoundKind = this.roundsInShow % 3 === 2 ? 'buzz' : 'quiz';
+    this.startRound(kind);
+    const roundLen = kind === 'quiz' ? QUIZ_WINDOW_MS : 4_000 + BUZZ_WINDOW_MS;
+    this.scheduleAutopilot(roundLen + REVEAL_MS + 3_000);
+  }
+
+  setAutopilot(on: boolean): void {
+    this.autopilot = on;
+    if (on) this.scheduleAutopilot(1_000);
+    else if (this.autopilotTimer) clearTimeout(this.autopilotTimer);
+  }
+
+  private scheduleBots(): void {
+    const r = this.round;
+    if (!r || !this.botCount) return;
+    for (const p of this.players.values()) {
+      if (!p.bot || Math.random() < 0.15) continue;
+      const skill = 0.45 + ((p.id.charCodeAt(p.id.length - 1) % 5) / 10);
+      if (r.kind === 'quiz') {
+        const delay = 900 + Math.random() * (QUIZ_WINDOW_MS - 1_500);
+        const choice = Math.random() < skill ? r.question!.answer : Math.floor(Math.random() * r.counts.length);
+        this.later(() => this.answer(p, r.id, choice), delay);
+      } else {
+        const reaction = 260 + Math.random() * 900;
+        this.later(() => this.answer(p, r.id, 0), r.goAt - Date.now() + reaction);
+      }
+    }
+  }
+
+  // ---------- frames ----------
+
+  private roundFrame() {
+    const r = this.round!;
+    return {
+      t: 'round',
+      r: r.id,
+      kind: r.kind,
+      q: r.question?.q ?? null,
+      choices: r.question?.choices ?? null,
+      startedAt: r.startedAt,
+      endsAt: r.kind === 'quiz' ? r.endsAt : null,
+      windowMs: r.kind === 'quiz' ? QUIZ_WINDOW_MS : BUZZ_WINDOW_MS,
+      ts: Date.now(),
+    };
+  }
+
+  private helloFor(p: Player) {
+    return {
+      ...this.snapshot(),
+      t: 'hello',
+      you: { id: p.id, name: p.name, score: p.score, rank: this.rank.rankOf(p.score), streak: p.streak },
+    };
+  }
+
+  snapshot() {
+    const r = this.round;
+    return {
+      room: this.code,
+      show: this.show,
+      roundsInShow: this.roundsInShow,
+      phase: this.phase,
+      serverNow: Date.now(),
+      round: r && (this.phase === 'question' || this.phase === 'armed') ? this.roundFrame() : null,
+      lb: this.leaderboardFrame(),
+      autopilot: this.autopilot,
+      bots: this.botCount,
+    };
+  }
+
+  private leaderboardFrame() {
+    return {
+      t: 'lb',
+      v: this.version,
+      top: this.top.map((p) => ({ id: p.id, n: p.name, s: p.score, b: p.badge })),
+      players: this.players.size,
+      viewers: this.viewerCount,
+      answers: this.round?.answers.size ?? 0,
+      ts: Date.now(),
+    };
+  }
+
+  private tick(): void {
+    const viewers = this.viewerCount;
+    if (this.version === this.lastSentVersion && viewers === this.lastViewerCount) return;
+    this.flushLeaderboard();
+  }
+
+  private flushLeaderboard(): void {
+    this.lastSentVersion = this.version;
+    this.lastViewerCount = this.viewerCount;
+    this.broadcast(this.leaderboardFrame());
+    if (this.hosts.size && this.round) {
+      const frame = JSON.stringify({
+        t: 'hoststats',
+        r: this.round.id,
+        counts: this.round.counts,
+        answered: this.round.answers.size,
+        falseStarts: this.round.falseStarts.size,
+      });
+      for (const h of this.hosts) this.sendRaw(h, frame);
+    }
+  }
+
+  /** Serializes once and fans out the same string to every socket. */
+  broadcast(msg: object): void {
+    const data = JSON.stringify(msg);
+    this.stats.broadcasts++;
+    for (const ws of this.viewers) this.sendRaw(ws, data);
+  }
+
+  private sendRaw(ws: WebSocket, data: string): void {
+    if (ws.readyState !== 1) return;
+    // Slow consumers skip frames instead of growing server memory. Leaderboard
+    // frames are full snapshots, so the next one fixes a skipped one.
+    if (ws.bufferedAmount > MAX_BUFFERED) {
+      this.stats.framesDropped++;
+      return;
+    }
+    ws.send(data);
+    this.stats.framesSent++;
+  }
+
+  send(ws: WebSocket, msg: object): void {
+    this.sendRaw(ws, JSON.stringify(msg));
+  }
+
+  private later(fn: () => void, ms: number): void {
+    const t = setTimeout(() => {
+      this.timers.delete(t);
+      fn();
+    }, Math.max(0, ms));
+    this.timers.add(t);
+  }
+
+  private clearTimers(): void {
+    for (const t of this.timers) clearTimeout(t);
+    this.timers.clear();
+  }
+
+  info() {
+    return {
+      code: this.code,
+      viewers: this.viewerCount,
+      players: this.players.size,
+      phase: this.phase,
+      show: this.show,
+      roundsInShow: this.roundsInShow,
+      autopilot: this.autopilot,
+      bots: this.botCount,
+    };
+  }
+
+  dispose(): void {
+    this.clearTimers();
+    clearInterval(this.tickTimer);
+    if (this.autopilotTimer) clearTimeout(this.autopilotTimer);
+    for (const ws of this.viewers) ws.close(1001, 'room closed');
+  }
+}

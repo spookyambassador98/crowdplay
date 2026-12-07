@@ -1,0 +1,12 @@
+node_modules
+.next
+dist
+*.db
+*.db-*
+.env
+.env.local
+test-results
+playwright-report
+coverage
+.nyc_output
+loadtest/out
