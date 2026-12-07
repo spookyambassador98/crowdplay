@@ -42,11 +42,11 @@ export function HeroLive() {
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_70%_at_50%_100%,#1b1f0a_0%,transparent_60%),radial-gradient(80%_60%_at_80%_10%,#2a0f1d_0%,transparent_60%)]" />
       {ready && <CrowdCanvas lit={lit} />}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-ink to-transparent" />
-      <p className="relative mt-8 inline-flex items-center gap-2 rounded-full border border-line bg-ink/60 px-4 py-2 font-mono text-[11px] tracking-wider text-paper/80 backdrop-blur">
+      <p className="relative mt-8 inline-flex h-9 max-w-full items-center gap-2 whitespace-nowrap rounded-full border border-line bg-ink/60 px-4 font-mono text-[11px] tracking-wider text-paper/80 backdrop-blur">
         <span className="cp-pulse h-2 w-2 rounded-full bg-hot" />
         {info ? (
           <span data-testid="hero-live">
-            ROOM LIVE · {info.players.toLocaleString('en-US')} ON THE LEADERBOARD · {info.viewers.toLocaleString('en-US')} CONNECTED NOW
+            ROOM LIVE · {info.players.toLocaleString('en-US')} PLAYING · {info.viewers.toLocaleString('en-US')} CONNECTED
           </span>
         ) : (
           <span>CONNECTING TO THE LIVE ROOM…</span>

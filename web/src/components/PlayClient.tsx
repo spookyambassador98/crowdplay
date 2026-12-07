@@ -70,7 +70,7 @@ function Stage({ state, onAnswer }: { state: LiveState; onAnswer: (r: number, c:
   const { phase, round } = state;
   return (
     <div
-      className="relative min-h-[420px] overflow-hidden rounded-3xl border border-line bg-gradient-to-b from-ink-2 to-ink p-5 sm:p-8"
+      className="relative min-h-[560px] overflow-hidden rounded-3xl sm:min-h-[460px] border border-line bg-gradient-to-b from-ink-2 to-ink p-5 sm:p-8"
       data-testid="stage"
       data-phase={phase}
     >
@@ -85,7 +85,7 @@ function Stage({ state, onAnswer }: { state: LiveState; onAnswer: (r: number, c:
 
 function Centered({ title, sub }: { title: string; sub?: string }) {
   return (
-    <div className="grid min-h-[360px] place-items-center text-center">
+    <div className="grid min-h-[500px] sm:min-h-[396px] place-items-center text-center">
       <div>
         <p className="font-display text-2xl font-bold sm:text-3xl">{title}</p>
         {sub && <p className="mt-2 text-sm text-mute">{sub}</p>}
@@ -96,7 +96,7 @@ function Centered({ title, sub }: { title: string; sub?: string }) {
 
 function Idle({ reveal, roundsInShow }: { reveal: Reveal | null; roundsInShow: number }) {
   return (
-    <div className="grid min-h-[360px] place-items-center text-center">
+    <div className="grid min-h-[500px] sm:min-h-[396px] place-items-center text-center">
       <div className="cp-rise">
         <p className="font-mono text-xs tracking-[0.3em] text-mute">{roundsInShow === 0 ? 'NEW SHOW' : 'NEXT ROUND'}</p>
         <p className="mt-3 font-display text-3xl font-black sm:text-5xl">
@@ -134,7 +134,7 @@ function Quiz({ state, onAnswer }: { state: LiveState; onAnswer: (r: number, c: 
   const picked = state.pending?.r === round.r ? state.pending.choice : null;
   const ack = state.ack?.r === round.r ? state.ack : null;
   return (
-    <div className="cp-rise flex min-h-[360px] flex-col">
+    <div className="cp-rise flex min-h-[500px] sm:min-h-[396px] flex-col">
       <TimerBar key={round.r} id={round.r} endsAt={round.endsAt!} offset={state.offset} windowMs={round.windowMs} />
       <div className="mt-4 flex items-center justify-between font-mono text-[11px] tracking-wider text-mute">
         <span>QUESTION · FASTER = MORE POINTS</span>
@@ -204,7 +204,7 @@ function Buzz({ state, onAnswer }: { state: LiveState; onAnswer: (r: number, c: 
   else if (ack?.reason === 'false_start') label = 'TOO EARLY';
 
   return (
-    <div className="flex min-h-[360px] flex-col items-center justify-center text-center">
+    <div className="flex min-h-[500px] sm:min-h-[396px] flex-col items-center justify-center text-center">
       <p className="font-mono text-xs tracking-[0.3em] text-mute">PRESS FIRST · DON’T JUMP THE GUN</p>
       <button
         onPointerDown={() => !pressed && onAnswer(round.r, 0)}
@@ -236,7 +236,7 @@ function RevealView({ state, reveal }: { state: LiveState; reveal: Reveal }) {
   const ack = state.ack?.r === reveal.r ? state.ack : null;
   const total = Math.max(1, reveal.counts.reduce((a, b) => a + b, 0));
   return (
-    <div className="cp-rise flex min-h-[360px] flex-col">
+    <div className="cp-rise flex min-h-[500px] sm:min-h-[396px] flex-col">
       <p className="font-mono text-xs tracking-[0.3em] text-mute">RESULTS · {reveal.answered.toLocaleString('en-US')} ANSWERED</p>
       {reveal.kind === 'quiz' && round?.choices ? (
         <>
@@ -286,8 +286,8 @@ function RevealView({ state, reveal }: { state: LiveState; reveal: Reveal }) {
 }
 
 function YouBar({ state }: { state: LiveState }) {
-  const you = state.you;
-  if (!you) return null;
+  // Always rendered (with placeholders) so it never pushes the layout when the socket connects.
+  const you = state.you ?? { score: 0, rank: 0, streak: 0 };
   return (
     <div className="mt-4 grid grid-cols-3 gap-3" data-testid="you-bar">
       <Stat label="YOUR RANK" value={you.score > 0 ? `#${you.rank.toLocaleString('en-US')}` : '—'} testId="you-rank" />

@@ -13,6 +13,7 @@ const ORIGINS = (process.env.WEB_ORIGIN ?? 'http://localhost:3000').split(',').m
 const MAIN_ROOM = 'LIVE';
 const MAIN_BOTS = Number(process.env.MAIN_BOTS ?? 60);
 const TICK_MS = Number(process.env.LB_TICK_MS ?? 100);
+const FRAME_BUDGET = Number(process.env.LB_FRAME_BUDGET ?? 50_000);
 
 const store = new Store();
 const shop = new Shop(store);
@@ -28,6 +29,7 @@ rooms.set(
     autopilot: process.env.MAIN_AUTOPILOT !== '0',
     bots: MAIN_BOTS,
     tickMs: TICK_MS,
+    frameBudget: FRAME_BUDGET,
   }),
 );
 
@@ -211,7 +213,7 @@ const server = http.createServer(async (req, res) => {
     if (path === '/api/rooms' && req.method === 'POST') {
       const code = newRoomCode();
       const hostKey = randomBytes(12).toString('base64url');
-      rooms.set(code, new Room(store, { code, hostKey, autopilot: false, bots: 0, tickMs: TICK_MS }));
+      rooms.set(code, new Room(store, { code, hostKey, autopilot: false, bots: 0, tickMs: TICK_MS, frameBudget: FRAME_BUDGET }));
       return json(res, 201, { code, hostKey });
     }
 

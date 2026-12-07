@@ -31,7 +31,7 @@ export function LandingMotion() {
           const words = el.querySelectorAll('span[data-w]');
           gsap.fromTo(
             words,
-            { opacity: 0.12, filter: 'blur(6px)' },
+            { opacity: 0.4, filter: 'blur(5px)' },
             {
               opacity: 1,
               filter: 'blur(0px)',

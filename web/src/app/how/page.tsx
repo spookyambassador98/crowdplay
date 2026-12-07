@@ -26,9 +26,27 @@ type Metrics = {
     loopDelayP99Ms?: number;
     notes?: string;
   };
-  loadRuns?: { viewers: number; lbP95: number; ackP95: number; answers: number; acked: number }[];
-  lighthouse?: { url?: string; mobile?: Lh; slow?: Lh; notes?: string };
-  e2e?: { tests: number; passed: number; coverageLines?: number; coverageFunctions?: number; coverageScope?: string };
+  loadRuns?: {
+    viewers: number;
+    lbP95: number;
+    ackP95: number;
+    answers: number;
+    acked: number;
+    wsErrors: number;
+    serverCpuMax: number;
+    k6CpuMax: number;
+    serverRssMb: number;
+  }[];
+  lighthouse?: { url?: string; mobile?: Lh; slow?: Lh; playMobile?: Lh; playSlow?: Lh; notes?: string };
+  e2e?: {
+    tests: number;
+    passed: number;
+    coverageLines?: number;
+    coverageFunctions?: number;
+    coverageScope?: string;
+    serverCoverageLines?: number;
+    serverCoverageFunctions?: number;
+  };
   unit?: { tests: number; passed: number };
   build?: { startedAt: string; finishedAt: string; wallClockHours: number; days: number; agent: string; commits: number };
 };
@@ -95,7 +113,7 @@ function Arch() {
         <path d="M678 265 H572" />
       </g>
       <g fontFamily="var(--font-jetbrains)" fontSize="11" fill="#8a8a9c">
-        <text x="214" y="62">WebSocket + HTTP</text>
+        <text x="222" y="62">WS + HTTP</text>
         <text x="590" y="78">flush 1/s</text>
         <text x="590" y="238">create</text>
         <text x="590" y="284">webhook</text>
@@ -208,22 +226,46 @@ export default function HowPage() {
             </div>
           )}
           {m.loadRuns && m.loadRuns.length > 1 && (
-            <div className="rounded-2xl border border-line bg-ink-2 p-5">
-              <p className="font-display text-sm font-bold">All load runs</p>
-              {m.loadRuns.map((r) => (
-                <Row
-                  key={r.viewers}
-                  k={`${r.viewers.toLocaleString('en-US')} viewers`}
-                  v={`lb p95 ${r.lbP95} ms · ack p95 ${r.ackP95} ms · ${r.acked.toLocaleString('en-US')}/${r.answers.toLocaleString('en-US')} acked`}
-                />
-              ))}
+            <div className="overflow-x-auto rounded-2xl border border-line bg-ink-2 p-5">
+              <p className="font-display text-sm font-bold">All load runs (5 rounds each, 2 s answer burst)</p>
+              <table className="mt-3 w-full min-w-[560px] text-right font-mono text-xs">
+                <thead className="text-mute">
+                  <tr>
+                    <th className="py-2 text-left font-normal">viewers</th>
+                    <th className="font-normal">answers acked</th>
+                    <th className="font-normal">ack p95</th>
+                    <th className="font-normal">leaderboard p95</th>
+                    <th className="font-normal">server CPU max</th>
+                    <th className="font-normal">k6 CPU max</th>
+                    <th className="font-normal">server RSS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {m.loadRuns.map((r) => (
+                    <tr key={r.viewers} className="border-t border-line">
+                      <td className="py-2 text-left">{r.viewers.toLocaleString('en-US')}</td>
+                      <td>
+                        {r.acked.toLocaleString('en-US')}/{r.answers.toLocaleString('en-US')}
+                      </td>
+                      <td>{r.ackP95} ms</td>
+                      <td>{r.lbP95} ms</td>
+                      <td>{r.serverCpuMax}%</td>
+                      <td>{r.k6CpuMax}%</td>
+                      <td>{r.serverRssMb} MB</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-3 text-xs text-mute">CPU is % of one core, sampled each second; the machine has 4 cores.</p>
             </div>
           )}
           {m.lighthouse && (
             <>
               <div className="grid gap-4 sm:grid-cols-2">
-                {m.lighthouse.mobile && <LhTable title="Lighthouse · mobile (default throttling)" r={m.lighthouse.mobile} />}
-                {m.lighthouse.slow && <LhTable title="Lighthouse · mobile on slow 3G-class network" r={m.lighthouse.slow} />}
+                {m.lighthouse.mobile && <LhTable title="Lighthouse · landing, mobile" r={m.lighthouse.mobile} />}
+                {m.lighthouse.slow && <LhTable title="Lighthouse · landing, slow 3G-class network" r={m.lighthouse.slow} />}
+                {m.lighthouse.playMobile && <LhTable title="Lighthouse · /play, mobile" r={m.lighthouse.playMobile} />}
+                {m.lighthouse.playSlow && <LhTable title="Lighthouse · /play, slow 3G-class network" r={m.lighthouse.playSlow} />}
               </div>
               {m.lighthouse.notes && <p className="text-xs leading-relaxed text-mute">{m.lighthouse.notes}</p>}
             </>
@@ -233,7 +275,10 @@ export default function HowPage() {
               <p className="font-display text-sm font-bold">Tests</p>
               {m.e2e && <Row k="Playwright E2E (real browser, real server)" v={`${m.e2e.passed}/${m.e2e.tests} passing`} />}
               {m.e2e?.coverageLines !== undefined && (
-                <Row k={`E2E code coverage, ${m.e2e.coverageScope ?? 'server'}`} v={`${m.e2e.coverageLines}% lines · ${m.e2e.coverageFunctions}% functions`} />
+                <Row k={`E2E code coverage, ${m.e2e.coverageScope ?? 'web'}`} v={`${m.e2e.coverageLines}% lines · ${m.e2e.coverageFunctions}% functions`} />
+              )}
+              {m.e2e?.serverCoverageLines !== undefined && (
+                <Row k="E2E code coverage, server (server/src)" v={`${m.e2e.serverCoverageLines}% lines · ${m.e2e.serverCoverageFunctions}% functions`} />
               )}
               {m.unit && <Row k="Server unit tests" v={`${m.unit.passed}/${m.unit.tests} passing`} />}
             </div>

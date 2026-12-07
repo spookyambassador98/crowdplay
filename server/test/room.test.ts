@@ -67,3 +67,14 @@ test('slow sockets skip frames instead of buffering', () => {
   room.dispose();
   store.close();
 });
+
+test('leaderboard cadence stretches with audience size to stay inside the frame budget', () => {
+  const store = new Store(join(mkdtempSync(join(tmpdir(), 'cp-')), 'r.db'));
+  const room = new Room(store, { code: 'T', hostKey: 'k', autopilot: false, tickMs: 100, frameBudget: 100 });
+  for (let i = 0; i < 5; i++) room.join(fakeWs(), store.createGuest(`p${i}`).account);
+  assert.equal(room.leaderboardIntervalMs, 100);
+  for (let i = 0; i < 45; i++) room.join(fakeWs(), store.createGuest(`q${i}`).account);
+  assert.equal(room.leaderboardIntervalMs, 500); // 50 sockets / 100 frames per second
+  room.dispose();
+  store.close();
+});

@@ -43,6 +43,8 @@ export const QUIZ_WINDOW_MS = 10_000;
 const BUZZ_WINDOW_MS = 3_000;
 const REVEAL_MS = 4_500;
 const MAX_BUFFERED = 1 << 20;
+/** Text frames, no per-message compression. */
+const SEND_OPTS = { binary: false, compress: false } as const;
 
 export interface RoomOptions {
   code: string;
@@ -50,6 +52,8 @@ export interface RoomOptions {
   autopilot: boolean;
   bots?: number;
   tickMs?: number;
+  /** Upper bound on leaderboard frames per second across all sockets. */
+  frameBudget?: number;
 }
 
 export class Room {
@@ -74,6 +78,9 @@ export class Room {
   private phase: 'idle' | 'question' | 'armed' | 'reveal' = 'idle';
   private timers = new Set<NodeJS.Timeout>();
   private tickTimer: NodeJS.Timeout;
+  private tickMs: number;
+  private frameBudget: number;
+  private lastFlush = 0;
   private autopilotTimer: NodeJS.Timeout | null = null;
   private botCount: number;
   show = 1;
@@ -90,7 +97,9 @@ export class Room {
     this.hostKey = opts.hostKey;
     this.autopilot = opts.autopilot;
     this.botCount = opts.bots ?? 0;
-    this.tickTimer = setInterval(() => this.tick(), opts.tickMs ?? 100);
+    this.tickMs = opts.tickMs ?? 100;
+    this.frameBudget = opts.frameBudget ?? 50_000;
+    this.tickTimer = setInterval(() => this.tick(), 20);
     for (let i = 0; i < this.botCount; i++) this.addBot(i);
     if (this.autopilot) this.scheduleAutopilot(2_000);
   }
@@ -475,7 +484,18 @@ export class Room {
     };
   }
 
+  /**
+   * Leaderboard cadence: every tickMs for small rooms, stretched for big ones so
+   * total fan-out stays under frameBudget frames per second (10k viewers at a
+   * 50k budget = one frame every 200 ms). Bounded work per second is what keeps
+   * the server responsive in a burst.
+   */
+  get leaderboardIntervalMs(): number {
+    return Math.max(this.tickMs, Math.ceil((this.viewers.size / this.frameBudget) * 1000));
+  }
+
   private tick(): void {
+    if (Date.now() - this.lastFlush < this.leaderboardIntervalMs) return;
     const viewers = this.viewerCount;
     const answers = this.round?.answers.size ?? 0;
     if (this.version === this.lastSentVersion && viewers === this.lastViewerCount && answers === this.lastAnswerCount) return;
@@ -483,30 +503,34 @@ export class Room {
   }
 
   private flushLeaderboard(): void {
+    this.lastFlush = Date.now();
     this.lastSentVersion = this.version;
     this.lastViewerCount = this.viewerCount;
     this.lastAnswerCount = this.round?.answers.size ?? 0;
     this.broadcast(this.leaderboardFrame());
     if (this.hosts.size && this.round) {
-      const frame = JSON.stringify({
+      const frame = Buffer.from(JSON.stringify({
         t: 'hoststats',
         r: this.round.id,
         counts: this.round.counts,
         answered: this.round.answers.size,
         falseStarts: this.round.falseStarts.size,
-      });
+      }));
       for (const h of this.hosts) this.sendRaw(h, frame);
     }
   }
 
-  /** Serializes once and fans out the same string to every socket. */
+  /**
+   * Serializes and UTF-8 encodes once, then fans out the same buffer to every
+   * socket. Sending a string would re-encode it once per socket.
+   */
   broadcast(msg: object): void {
-    const data = JSON.stringify(msg);
+    const data = Buffer.from(JSON.stringify(msg));
     this.stats.broadcasts++;
     for (const ws of this.viewers) this.sendRaw(ws, data);
   }
 
-  private sendRaw(ws: WebSocket, data: string): void {
+  private sendRaw(ws: WebSocket, data: string | Buffer): void {
     if (ws.readyState !== 1) return;
     // Slow consumers skip frames instead of growing server memory. Leaderboard
     // frames are full snapshots, so the next one fixes a skipped one.
@@ -514,7 +538,7 @@ export class Room {
       this.stats.framesDropped++;
       return;
     }
-    ws.send(data);
+    ws.send(data, SEND_OPTS);
     this.stats.framesSent++;
   }
 
@@ -545,6 +569,7 @@ export class Room {
       roundsInShow: this.roundsInShow,
       autopilot: this.autopilot,
       bots: this.botCount,
+      leaderboardIntervalMs: this.leaderboardIntervalMs,
     };
   }
 

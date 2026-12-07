@@ -6,7 +6,8 @@ import { MeasuredNumbers } from '@/components/MeasuredNumbers';
 function SplitHeadline({ text, className }: { text: string; className?: string }) {
   let i = 0;
   return (
-    <span className={className} aria-label={text}>
+    <span className={className}>
+      <span className="sr-only">{text}</span>
       {text.split(' ').map((word, w) => (
         <span key={w} className="inline-block whitespace-nowrap" aria-hidden>
           {word.split('').map((ch) => (
@@ -24,8 +25,9 @@ function SplitHeadline({ text, className }: { text: string; className?: string }
 function Ignite({ text }: { text: string }) {
   return (
     <p data-ignite className="text-balance font-display text-3xl font-bold leading-[1.15] sm:text-5xl">
+      <span className="sr-only">{text}</span>
       {text.split(' ').map((w, i) => (
-        <span key={i} data-w className="inline-block">
+        <span key={i} data-w className="inline-block" aria-hidden>
           {w}&nbsp;
         </span>
       ))}
