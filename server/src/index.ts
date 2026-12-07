@@ -237,6 +237,22 @@ const server = http.createServer(async (req, res) => {
         if (!out.ok) throw new HttpError(409, out.error);
         return json(res, 200, out);
       }
+      if (parts[3] === 'crowd' && req.method === 'POST') {
+        const out = room.startCrowd(Math.max(0, Math.min(20_000, Number(body.sims ?? 0) || 0)), body.autoHost !== false);
+        if (!out.ok) throw new HttpError(409, out.error);
+        return json(res, 200, out);
+      }
+      if (parts[3] === 'trap' && req.method === 'POST') {
+        return json(res, 200, { ok: room.crowdTrap(Number(body.lane)) });
+      }
+      if (parts[3] === 'hold' && req.method === 'POST') {
+        const out = room.startHold(Math.max(0, Math.min(20_000, Number(body.sims ?? 0) || 0)), body.autoHost !== false);
+        if (!out.ok) throw new HttpError(409, out.error);
+        return json(res, 200, out);
+      }
+      if (parts[3] === 'distract' && req.method === 'POST') {
+        return json(res, 200, { ok: room.holdDistract(String(body.kind)) });
+      }
       if (parts[3] === 'reset' && req.method === 'POST') {
         room.resetShow();
         return json(res, 200, { ok: true, show: room.show });
@@ -313,6 +329,8 @@ server.on('upgrade', (req, socket, head) => {
       }
       if (msg.t === 'answer' && conn.player) room.answer(conn.player, Number(msg.r), Number(msg.c ?? 0));
       else if (msg.t === 'sv' && conn.player) room.survivalTap(conn.player, Number(msg.s), Number(msg.c ?? 0));
+      else if (msg.t === 'cv' && conn.player) room.crowdVote(conn.player, Number(msg.c));
+      else if (msg.t === 'hd' && conn.player) room.holdPress(conn.player, !!msg.c);
       else if (msg.t === 'ping') room.send(ws, { t: 'pong', id: msg.id, ts: Date.now() });
     });
   });

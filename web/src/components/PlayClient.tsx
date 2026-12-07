@@ -8,6 +8,8 @@ import { useLive, type LiveState, type Reveal } from '@/lib/useLive';
 import { Leaderboard } from './Leaderboard';
 import { Toasts } from './Toasts';
 import { SurvivalStage } from './SurvivalStage';
+import { CrowdStage } from './CrowdStage';
+import { HoldStage } from './HoldStage';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 const CHOICE_COLORS = ['bg-volt text-ink', 'bg-sky text-ink', 'bg-hot text-ink', 'bg-sun text-ink'];
@@ -16,13 +18,13 @@ export function PlayClient() {
   const params = useSearchParams();
   const room = (params.get('room') ?? 'LIVE').toUpperCase();
   const { account } = useAccount();
-  const { state, answer, tap, dismiss } = useLive({ room, enabled: !!account });
+  const { state, answer, tap, vote, hold, dismiss } = useLive({ room, enabled: !!account });
 
   return (
     <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[1fr_340px] lg:py-10">
       <section className="min-w-0">
         <StatusBar state={state} name={account?.name} />
-        <Stage state={state} onAnswer={answer} onTap={tap} />
+        <Stage state={state} onAnswer={answer} onTap={tap} onVote={vote} onHold={hold} />
         <YouBar state={state} />
       </section>
       <aside className="lg:pt-12">
@@ -56,7 +58,7 @@ function StatusBar({ state, name }: { state: LiveState; name?: string }) {
         WATCHING
       </span>
       <span>
-        SHOW {state.show} · {state.sv ? 'LAST ONE STANDING' : `ROUND ${Math.max(state.roundsInShow, 0)}/${state.roundsPerShow}`}
+        SHOW {state.show} · {state.sv ? 'LAST ONE STANDING' : state.cr ? 'CROWD VS HOST' : state.hd ? 'THE MILLION BUTTON' : `ROUND ${Math.max(state.roundsInShow, 0)}/${state.roundsPerShow}`}
       </span>
       {name && (
         <Link href="/account" className="ml-auto text-paper/80 hover:text-paper">
@@ -67,7 +69,20 @@ function StatusBar({ state, name }: { state: LiveState; name?: string }) {
   );
 }
 
-function Stage({ state, onAnswer, onTap }: { state: LiveState; onAnswer: (r: number, c: number) => void; onTap: (s: number, c: number) => void }) {
+function Stage({
+  state,
+  onAnswer,
+  onTap,
+  onVote,
+  onHold,
+}: {
+  state: LiveState;
+  onAnswer: (r: number, c: number) => void;
+  onTap: (s: number, c: number) => void;
+  onVote: (d: -1 | 0 | 1) => void;
+  onHold: (down: boolean) => void;
+}) {
+  const event = !!(state.sv || state.cr || state.hd);
   const { phase, round } = state;
   return (
     <div
@@ -76,8 +91,10 @@ function Stage({ state, onAnswer, onTap }: { state: LiveState; onAnswer: (r: num
       data-phase={phase}
     >
       {state.sv && <SurvivalStage state={state} onTap={onTap} />}
-      {!state.sv && phase === 'connecting' && <Centered title="Joining the room…" sub="Opening a live connection." />}
-      {!state.sv && phase === 'idle' && <Idle reveal={state.reveal} roundsInShow={state.roundsInShow} />}
+      {state.cr && <CrowdStage state={state} onVote={onVote} />}
+      {state.hd && <HoldStage state={state} onHold={onHold} />}
+      {!event && phase === 'connecting' && <Centered title="Joining the room…" sub="Opening a live connection." />}
+      {!event && phase === 'idle' && <Idle reveal={state.reveal} roundsInShow={state.roundsInShow} />}
       {phase === 'question' && round?.kind === 'quiz' && <Quiz state={state} onAnswer={onAnswer} />}
       {(phase === 'armed' || (phase === 'question' && round?.kind === 'buzz')) && <Buzz state={state} onAnswer={onAnswer} />}
       {phase === 'reveal' && state.reveal && <RevealView state={state} reveal={state.reveal} />}

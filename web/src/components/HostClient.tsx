@@ -112,7 +112,7 @@ function Console({ session, onLeave }: { session: HostSession; onLeave: () => vo
     }
   };
 
-  const live = state.phase === 'question' || state.phase === 'armed' || state.phase === 'reveal' || !!state.sv;
+  const live = state.phase === 'question' || state.phase === 'armed' || state.phase === 'reveal' || !!state.sv || !!state.cr || !!state.hd;
   const [sims, setSims] = useState(500);
   const counts = state.hostStats?.counts ?? [];
   const total = Math.max(1, counts.reduce((a, b) => a + b, 0));
@@ -210,6 +210,65 @@ function Console({ session, onLeave }: { session: HostSession; onLeave: () => vo
             >
               Start Last One Standing
             </button>
+          </div>
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="rounded-3xl border border-sky/40 bg-ink-2 p-5">
+            <p className="font-display text-sm font-bold">Crowd vs Host</p>
+            <p className="mt-1 text-xs text-mute">Everyone votes left / stay / right to steer one runner down 24 rows. You drop walls in front of them. Three hits and you win.</p>
+            <button
+              disabled={live}
+              onClick={() => act('crowd', { sims, autoHost: false })}
+              data-testid="start-crowd"
+              className="mt-3 w-full rounded-full bg-sky py-3 font-display text-sm font-bold text-ink disabled:opacity-40"
+            >
+              Start Crowd vs Host
+            </button>
+            {state.cr && state.cr.phase !== 'end' && (
+              <div className="mt-3">
+                <p className="font-mono text-[11px] text-mute">
+                  step {state.cr.view.step}/{state.cr.steps} · lives {state.cr.view.lives} · drop a wall two rows ahead:
+                </p>
+                <div className="mt-2 grid grid-cols-5 gap-1.5">
+                  {[0, 1, 2, 3, 4].map((l) => (
+                    <button key={l} onClick={() => act('trap', { lane: l })} data-testid={`trap-${l}`} className="rounded-lg bg-hot/80 py-2 font-mono text-xs font-bold text-ink">
+                      {l + 1}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {state.cr?.winner && <p className="mt-3 font-mono text-xs">{state.cr.winner === 'crowd' ? 'The crowd made it.' : 'You won: out of lives.'}</p>}
+          </div>
+          <div className="rounded-3xl border border-sun/40 bg-ink-2 p-5">
+            <p className="font-display text-sm font-bold">The Million Button</p>
+            <p className="mt-1 text-xs text-mute">Press and hold; let go and you are out. Last finger wins. Throw distractions to shake them loose.</p>
+            <button
+              disabled={live}
+              onClick={() => act('hold', { sims, autoHost: false })}
+              data-testid="start-hold"
+              className="mt-3 w-full rounded-full bg-sun py-3 font-display text-sm font-bold text-ink disabled:opacity-40"
+            >
+              Start the Million Button
+            </button>
+            {state.hd && state.hd.phase === 'live' && (
+              <div className="mt-3">
+                <p className="font-mono text-[11px] text-mute">{(state.lb?.hd?.holding ?? 0).toLocaleString('en-US')} still holding · distract them:</p>
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  {[
+                    ['bait', 'Bait button'],
+                    ['fake_end', 'Fake “time’s up”'],
+                    ['quake', 'Earthquake'],
+                    ['countdown', 'Fake countdown'],
+                  ].map(([k, label]) => (
+                    <button key={k} onClick={() => act('distract', { kind: k })} data-testid={`distract-${k}`} className="rounded-lg border border-line py-2 text-xs">
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {state.hd?.phase === 'end' && <p className="mt-3 font-mono text-xs">Winner: {state.hd.winners[0]?.n ?? 'nobody'}</p>}
           </div>
         </div>
         {error && <p className="mt-3 text-sm text-hot">Error: {error}</p>}

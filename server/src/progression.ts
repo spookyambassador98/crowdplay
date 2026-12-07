@@ -15,6 +15,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'buzz_first', title: 'Fastest finger', desc: 'Win a “press first” round' },
   { id: 'survivor_5', title: 'Hard to kill', desc: 'Survive 5 stages of Last One Standing' },
   { id: 'last_standing', title: 'Last one standing', desc: 'Win a Last One Standing show' },
+  { id: 'crowd_win', title: 'Hive mind', desc: 'Steer the crowd past the host to the finish' },
+  { id: 'iron_grip', title: 'Iron grip', desc: 'Be the last finger on the million-dollar button' },
   { id: 'day_3', title: 'Regular', desc: 'Play 3 days in a row' },
   { id: 'collector', title: 'Collector', desc: 'Redeem your first reward' },
   { id: 'supporter', title: 'Supporter', desc: 'Complete a test-mode checkout' },
