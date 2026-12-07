@@ -1,0 +1,8 @@
+time="2026-12-07T04:07:58Z" level=info msg="SERVER_METRICS {\"sockets\":0,\"rssMb\":219,\"heapMb\":113,\"loopDelayMs\":{\"p50\":10.17,\"p99\":101.97,\"max\":838.34},\"dbFlushes\":51,\"uptimeS\":128,\"rooms\":[{\"players\":0,\"phase\":\"idle\",\"roundsInShow\":0,\"autopilot\":false,\"leaderboardIntervalMs\":100,\"code\":\"LIVE\",\"viewers\":0,\"show\":1,\"bots\":0,\"stats\":{\"answers\":0,\"broadcasts\":1,\"framesSent\":0,\"framesDropped\":0}},{\"viewers\":0,\"phase\":\"idle\",\"show\":1,\"roundsInShow\":5,\"autopilot\":false,\"bots\":0,\"leaderboardIntervalMs\":100,\"stats\":{\"answers\":75000,\"broadcasts\":270,\"framesSent\":2383206,\"framesDropped\":0},\"code\":\"WGSYE\",\"players\":15000}]}" source=console
+viewers 15000 (vus 200 x 75), rounds 5, burst 2000 ms
+ws opened 15000, ws errors 0, server sockets peak 15000
+answers sent 75000, acked 75000, rejected 0, lb matched 52661
+ws_connect_ms        p50 2  p95 249  p99 388  max 465 ms
+round_delivery_ms    p50 105  p95 700  p99 830  max 922 ms
+answer_ack_ms        p50 117  p95 549  p99 689  max 924 ms
+answer_to_lb_ms      p50 331  p95 759  p99 885  max 1195 ms

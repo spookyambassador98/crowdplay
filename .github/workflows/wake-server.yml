@@ -1,0 +1,21 @@
+# Wakes the free Render instance at the start of the US working day.
+# From then on the server keeps itself awake until 02:00 UTC (see server/src/keepalive.ts).
+name: Wake realtime server
+on:
+  schedule:
+    - cron: '0 12 * * 1-5' # 12:00 UTC Mon–Fri = 07:00 US Eastern (winter)
+  workflow_dispatch:
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: GET /health until it answers
+        env:
+          URL: ${{ vars.SERVER_URL || 'https://crowdplay-server-zusj.onrender.com' }}
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS --max-time 20 "$URL/health"; then exit 0; fi
+            sleep 10
+          done
+          exit 1

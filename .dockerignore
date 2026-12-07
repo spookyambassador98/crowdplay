@@ -1,0 +1,8 @@
+node_modules
+**/node_modules
+.next
+**/.next
+coverage
+loadtest
+**/dist
+*.db
