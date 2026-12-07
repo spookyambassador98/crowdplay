@@ -37,7 +37,15 @@ function Ignite({ text }: { text: string }) {
 
 const chapters = [
   {
-    tag: '01 · LIVE',
+    tag: '01 · LAST ONE STANDING',
+    title: 'A thousand in, one walks out',
+    body: 'An elimination show in rounds of reflex: tap on green, or tap the exact match. Early, wrong or late is out, and only the fastest half go on. Watch the arena go dark half at a time.',
+    href: '/play',
+    cta: 'Enter the next show',
+    color: 'text-hot',
+  },
+  {
+    tag: '02 · LIVE',
     title: 'One host, everyone at once',
     body: 'The host starts a quiz or a press-first round. Every phone gets it in the same frame, answers race in, and the top ten re-sorts ten times a second.',
     href: '/play',
@@ -45,7 +53,7 @@ const chapters = [
     color: 'text-volt',
   },
   {
-    tag: '02 · PROGRESSION',
+    tag: '03 · PROGRESSION',
     title: 'Points, streaks, achievements',
     body: 'Speed-weighted points, a streak multiplier for correct runs, daily streaks, levels and nine achievements that unlock mid-round.',
     href: '/account',
@@ -53,7 +61,7 @@ const chapters = [
     color: 'text-sky',
   },
   {
-    tag: '03 · SHOP',
+    tag: '04 · SHOP',
     title: 'Rewards in one tap',
     body: 'Coins earned live buy leaderboard badges instantly. Coin packs check out through Stripe in test mode, with webhook fulfilment that runs exactly once.',
     href: '/shop',
@@ -61,7 +69,7 @@ const chapters = [
     color: 'text-hot',
   },
   {
-    tag: '04 · BUILT',
+    tag: '05 · BUILT',
     title: 'How it was made',
     body: 'Architecture, the decisions that keep fan-out cheap, the load test method and every number with how it was measured.',
     href: '/how',
@@ -107,12 +115,14 @@ export default function Home() {
       </section>
 
       <section className="mx-auto grid max-w-6xl gap-4 px-4 pb-28 sm:grid-cols-2 sm:px-6">
-        {chapters.map((c) => (
+        {chapters.map((c, i) => (
           <Link
             key={c.tag}
             href={c.href}
             data-rise
-            className="group flex min-h-[260px] flex-col rounded-3xl border border-line bg-ink-2 p-6 transition hover:border-paper/30 sm:p-8"
+            className={`group flex min-h-[260px] flex-col rounded-3xl border bg-ink-2 p-6 transition hover:border-paper/30 sm:p-8 ${
+              i === 0 ? 'border-hot/40 sm:col-span-2' : 'border-line'
+            }`}
           >
             <p className={`font-mono text-[11px] tracking-[0.3em] ${c.color}`}>{c.tag}</p>
             <h2 className="mt-4 font-display text-2xl font-bold sm:text-3xl">{c.title}</h2>

@@ -15,6 +15,7 @@ const MAIN_ROOM = 'LIVE';
 const MAIN_BOTS = Number(process.env.MAIN_BOTS ?? 60);
 const TICK_MS = Number(process.env.LB_TICK_MS ?? 100);
 const FRAME_BUDGET = Number(process.env.LB_FRAME_BUDGET ?? 50_000);
+const SURVIVAL_SIMS = Number(process.env.SURVIVAL_SIMS ?? 940);
 
 const store = new Store();
 const shop = new Shop(store);
@@ -31,6 +32,7 @@ rooms.set(
     bots: MAIN_BOTS,
     tickMs: TICK_MS,
     frameBudget: FRAME_BUDGET,
+    survivalSims: SURVIVAL_SIMS,
   }),
 );
 
@@ -229,6 +231,12 @@ const server = http.createServer(async (req, res) => {
         if (!out.ok) throw new HttpError(409, out.error);
         return json(res, 200, out);
       }
+      if (parts[3] === 'survival' && req.method === 'POST') {
+        const sims = Math.max(0, Math.min(20_000, Number(body.sims ?? 0) || 0));
+        const out = room.startSurvival(sims);
+        if (!out.ok) throw new HttpError(409, out.error);
+        return json(res, 200, out);
+      }
       if (parts[3] === 'reset' && req.method === 'POST') {
         room.resetShow();
         return json(res, 200, { ok: true, show: room.show });
@@ -297,13 +305,14 @@ server.on('upgrade', (req, socket, head) => {
       conn.last = now;
       if (conn.tokens < 1) return;
       conn.tokens--;
-      let msg: { t?: string; r?: number; c?: number; id?: number };
+      let msg: { t?: string; r?: number; c?: number; id?: number; s?: number };
       try {
         msg = JSON.parse(data.toString());
       } catch {
         return;
       }
       if (msg.t === 'answer' && conn.player) room.answer(conn.player, Number(msg.r), Number(msg.c ?? 0));
+      else if (msg.t === 'sv' && conn.player) room.survivalTap(conn.player, Number(msg.s), Number(msg.c ?? 0));
       else if (msg.t === 'ping') room.send(ws, { t: 'pong', id: msg.id, ts: Date.now() });
     });
   });

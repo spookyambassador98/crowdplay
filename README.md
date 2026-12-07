@@ -9,6 +9,7 @@ Built by Rauf Pashabayli by directing Claude Code. Not affiliated with any creat
 | Area | What it does |
 | --- | --- |
 | Live rounds | Quiz (10 s, 4 options, faster = more points) and “press first” (random GO, false starts are out). Server-authoritative timing. |
+| Last One Standing | Elimination show: every stage is a reflex test (tap on green, or tap the exact glyph among decoys that share its shape or colour). Early, wrong or late is out; of the rest only the fastest half go on, until one is left. The arena of dots goes dark half at a time. Server-stamped timing; simulated entrants ("(sim)") draw their times at GO. Opens every show in the `LIVE` room (`SURVIVAL_SIMS`, default 940 + 60 bots); hosts start it from `/host` with 0–10,000 sims. |
 | Leaderboard | Top 10 broadcast at most 10×/s (stretched for big rooms to cap fan-out at 50k frames/s), exact rank in every answer ack via a Fenwick tree. |
 | Host console | `/host`: create a room, QR/link to join, start rounds, live answer distribution, reset show. |
 | Public room | `LIVE` runs on autopilot with 60 simulated players marked “(sim)”, so a visitor always lands in a game. |
@@ -52,6 +53,8 @@ K6=k6 ./scripts/loadtest.sh 1000 5000 10000 15000 18000   # k6 live-round load t
 ./scripts/lighthouse.sh                   # Lighthouse mobile + slow network, 3 runs each (needs web on :3000, server on :8787)
 node scripts/summarize.mjs                # collect results into the site
 ```
+
+Last One Standing, on a Windows laptop with the load generator on the same machine (`node loadtest/survival-load.mjs 3000 7000`): 3,000 real WebSocket players + 7,000 sims = 10,000 entrants, 14 stages to one winner, 4,050/4,050 taps acknowledged, 0 socket errors, ack p95 422 ms.
 
 Measured on a 4-vCPU sandbox VM with k6 and the server on the same machine (see `/how` for the full table and caveats):
 

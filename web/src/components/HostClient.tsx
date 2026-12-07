@@ -112,7 +112,8 @@ function Console({ session, onLeave }: { session: HostSession; onLeave: () => vo
     }
   };
 
-  const live = state.phase === 'question' || state.phase === 'armed';
+  const live = state.phase === 'question' || state.phase === 'armed' || state.phase === 'reveal' || !!state.sv;
+  const [sims, setSims] = useState(500);
   const counts = state.hostStats?.counts ?? [];
   const total = Math.max(1, counts.reduce((a, b) => a + b, 0));
 
@@ -171,6 +172,43 @@ function Console({ session, onLeave }: { session: HostSession; onLeave: () => vo
               className="mt-[68px] w-full rounded-full bg-hot py-3 font-display text-sm font-bold text-ink disabled:opacity-40"
             >
               Start press-first
+            </button>
+          </div>
+        </div>
+        <div className="mt-4 rounded-3xl border border-volt/40 bg-ink-2 p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="font-display text-sm font-bold">Last One Standing</p>
+            {state.sv && (
+              <p className="font-mono text-xs text-mute" data-testid="host-sv">
+                stage {state.sv.stage?.s ?? 0} · <b className="text-paper">{state.sv.alive.toLocaleString('en-US')}</b> of{' '}
+                {state.sv.entrants.toLocaleString('en-US')} standing
+                {state.sv.phase === 'go' && ` · ${(state.lb?.sv?.tapped ?? 0).toLocaleString('en-US')} tapped`}
+                {state.sv.winner && ` · winner ${state.sv.winner.n}`}
+              </p>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-mute">
+            Elimination show. Each stage is a reflex test (tap on green, or tap the exact match). Early, wrong or late is out, and only the fastest half
+            go on, until one is left. Add simulated entrants, marked “(sim)”, to feel the scale with a small audience.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 font-mono text-xs text-mute">
+              sims
+              <select value={sims} onChange={(e) => setSims(Number(e.target.value))} className="rounded-lg border border-line bg-ink px-2 py-1.5 text-sm text-paper" aria-label="Simulated entrants">
+                {[0, 100, 500, 1000, 5000, 10000].map((n) => (
+                  <option key={n} value={n}>
+                    {n.toLocaleString('en-US')}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              disabled={live}
+              onClick={() => act('survival', { sims })}
+              data-testid="start-survival"
+              className="flex-1 rounded-full bg-paper py-3 font-display text-sm font-bold text-ink disabled:opacity-40"
+            >
+              Start Last One Standing
             </button>
           </div>
         </div>

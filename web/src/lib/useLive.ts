@@ -16,7 +16,48 @@ export interface Leaderboard {
   players: number;
   viewers: number;
   answers: number;
+  sv?: { alive: number; tapped: number } | null;
   ts: number;
+}
+
+export interface Glyph {
+  shape: 'circle' | 'square' | 'triangle' | 'diamond';
+  color: 'volt' | 'sky' | 'hot' | 'sun';
+}
+
+export interface SvResult {
+  s: number;
+  kind: 'reaction' | 'match';
+  before: number;
+  alive: number;
+  out: number;
+  cutMs: number | null;
+  replay: boolean;
+  fastest: { n: string; ms: number }[];
+  answer: number | null;
+}
+
+export interface Survival {
+  g: number;
+  phase: 'intro' | 'armed' | 'go' | 'result' | 'end';
+  entrants: number;
+  alive: number;
+  /** Client clock time the intro countdown ends. */
+  startsAt: number | null;
+  stage: { s: number; kind: 'reaction' | 'match' } | null;
+  goAt: number | null;
+  target: Glyph | null;
+  options: Glyph[] | null;
+  windowMs: number;
+  you: 'alive' | 'out' | 'spectator';
+  tapped: { s: number; choice: number } | null;
+  ack: { s: number; ok: boolean; ms?: number; reason?: string; answer?: number } | null;
+  result: SvResult | null;
+  /** Your personal outcome of the last stage. */
+  mine: { s: number; alive: boolean; ms: number | null; place?: number; of?: number; reason?: string; left?: number } | null;
+  /** How you went out, kept for the rest of the show. */
+  outInfo: { place: number; of: number; s: number } | null;
+  winner: { id: string; n: string; sim: boolean } | null;
 }
 
 export interface RoundFrame {
@@ -60,7 +101,7 @@ export interface HostStats {
   falseStarts: number;
 }
 
-export type Phase = 'connecting' | 'idle' | 'question' | 'armed' | 'reveal';
+export type Phase = 'connecting' | 'idle' | 'question' | 'armed' | 'reveal' | 'survival';
 
 export interface LiveState {
   status: 'connecting' | 'open' | 'closed';
@@ -80,12 +121,15 @@ export interface LiveState {
   /** serverNow - clientNow, from the hello frame. */
   offset: number;
   bots: number;
+  roundsPerShow: number;
+  sv: Survival | null;
 }
 
 type Action =
   | { type: 'status'; status: LiveState['status'] }
   | { type: 'msg'; m: Record<string, any>; at: number }
   | { type: 'answer'; r: number; choice: number }
+  | { type: 'svtap'; s: number; choice: number }
   | { type: 'dismiss'; key: number };
 
 const initial = (room: string): LiveState => ({
@@ -105,7 +149,89 @@ const initial = (room: string): LiveState => ({
   hostStats: null,
   offset: 0,
   bots: 0,
+  roundsPerShow: 6,
+  sv: null,
 });
+
+function svFromSnapshot(snap: any): Survival | null {
+  if (!snap) return null;
+  return {
+    g: snap.g,
+    phase: snap.phase,
+    entrants: snap.entrants,
+    alive: snap.alive,
+    startsAt: null,
+    stage: snap.stage,
+    goAt: null,
+    target: null,
+    options: null,
+    windowMs: 2000,
+    you: snap.you,
+    tapped: null,
+    ack: null,
+    result: null,
+    mine: null,
+    outInfo: null,
+    winner: snap.winner,
+  };
+}
+
+function svReduce(sv: Survival | null, m: Record<string, any>, at: number): Survival | null {
+  if (m.t === 'sv_start') {
+    return {
+      g: m.g,
+      phase: 'intro',
+      entrants: m.entrants,
+      alive: m.entrants,
+      startsAt: at + m.startsIn,
+      stage: null,
+      goAt: null,
+      target: null,
+      options: null,
+      windowMs: 2000,
+      you: 'spectator',
+      tapped: null,
+      ack: null,
+      result: null,
+      mine: null,
+      outInfo: null,
+      winner: null,
+    };
+  }
+  if (!sv || sv.g !== m.g) return sv;
+  switch (m.t) {
+    case 'sv_stage':
+      return {
+        ...sv,
+        phase: 'armed',
+        stage: { s: m.s, kind: m.kind },
+        alive: m.alive,
+        goAt: null,
+        target: null,
+        options: null,
+        tapped: null,
+        ack: null,
+        mine: null,
+      };
+    case 'sv_go':
+      return { ...sv, phase: 'go', goAt: at, target: m.target, options: m.options, windowMs: m.windowMs };
+    case 'sv_ack':
+      return sv.stage?.s === m.s ? { ...sv, ack: { s: m.s, ok: m.ok, ms: m.ms, reason: m.reason, answer: m.answer } } : sv;
+    case 'sv_result':
+      return { ...sv, phase: 'result', alive: m.alive, result: m as SvResult };
+    case 'sv_you':
+      return {
+        ...sv,
+        you: m.alive ? 'alive' : 'out',
+        mine: m as Survival['mine'],
+        outInfo: m.alive ? sv.outInfo : { place: m.place, of: m.of, s: m.s },
+      };
+    case 'sv_end':
+      return { ...sv, phase: 'end', winner: m.winner, alive: 1 };
+    default:
+      return sv;
+  }
+}
 
 let toastKey = 0;
 
@@ -115,6 +241,8 @@ function reducer(s: LiveState, a: Action): LiveState {
       return { ...s, status: a.status };
     case 'answer':
       return { ...s, pending: { r: a.r, choice: a.choice } };
+    case 'svtap':
+      return s.sv ? { ...s, sv: { ...s.sv, tapped: { s: a.s, choice: a.choice } } } : s;
     case 'dismiss':
       return { ...s, toasts: s.toasts.filter((t) => t.key !== a.key) };
     case 'msg': {
@@ -135,6 +263,8 @@ function reducer(s: LiveState, a: Action): LiveState {
             you: m.you ?? null,
             offset: m.serverNow - a.at,
             bots: m.bots ?? 0,
+            roundsPerShow: m.roundsPerShow ?? 6,
+            sv: svFromSnapshot(m.sv),
             ack: null,
             pending: null,
           };
@@ -173,7 +303,16 @@ function reducer(s: LiveState, a: Action): LiveState {
         case 'reveal':
           return { ...s, phase: 'reveal', reveal: m as Reveal };
         case 'idle':
-          return { ...s, phase: 'idle', round: null, roundsInShow: m.roundsInShow };
+          return { ...s, phase: 'idle', round: null, roundsInShow: m.roundsInShow, sv: null };
+        case 'sv_start':
+          return { ...s, phase: 'survival', round: null, reveal: null, sv: svReduce(s.sv, m, a.at) };
+        case 'sv_stage':
+        case 'sv_go':
+        case 'sv_ack':
+        case 'sv_result':
+        case 'sv_you':
+        case 'sv_end':
+          return { ...s, sv: svReduce(s.sv, m, a.at) };
         case 'show':
           return {
             ...s,
@@ -182,6 +321,7 @@ function reducer(s: LiveState, a: Action): LiveState {
             phase: 'idle',
             round: null,
             reveal: null,
+            sv: null,
             ack: null,
             you: s.you ? { ...s.you, score: 0, streak: 0 } : s.you,
           };
@@ -253,7 +393,14 @@ export function useLive({ room, hostKey, enabled = true }: Options) {
     ws.send(JSON.stringify({ t: 'answer', r, c: choice }));
   }, []);
 
+  const tap = useCallback((stage: number, choice: number) => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== 1) return;
+    dispatch({ type: 'svtap', s: stage, choice });
+    ws.send(JSON.stringify({ t: 'sv', s: stage, c: choice }));
+  }, []);
+
   const dismiss = useCallback((key: number) => dispatch({ type: 'dismiss', key }), []);
 
-  return { state, answer, dismiss };
+  return { state, answer, tap, dismiss };
 }

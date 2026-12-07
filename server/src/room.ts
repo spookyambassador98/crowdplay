@@ -3,6 +3,7 @@ import { RankIndex } from './rank.js';
 import { pickQuestion, QUESTIONS, type Question } from './questions.js';
 import type { Account, Store } from './db.js';
 import { buzzPoints, grant, markPlayedToday, quizPoints, type Achievement } from './progression.js';
+import { Survival, type Entrant } from './survival.js';
 
 export type RoundKind = 'quiz' | 'buzz';
 
@@ -42,6 +43,7 @@ interface Round {
 export const QUIZ_WINDOW_MS = 10_000;
 const BUZZ_WINDOW_MS = 3_000;
 const REVEAL_MS = 4_500;
+export const ROUNDS_PER_SHOW = 6;
 const MAX_BUFFERED = 1 << 20;
 /** Text frames, no per-message compression. */
 const SEND_OPTS = { binary: false, compress: false } as const;
@@ -54,6 +56,8 @@ export interface RoomOptions {
   tickMs?: number;
   /** Upper bound on leaderboard frames per second across all sockets. */
   frameBudget?: number;
+  /** Simulated entrants added to each Last One Standing show (on top of real players and bots). */
+  survivalSims?: number;
 }
 
 export class Room {
@@ -75,7 +79,12 @@ export class Room {
   private lastSentVersion = -1;
   private lastViewerCount = -1;
   private lastAnswerCount = -1;
-  private phase: 'idle' | 'question' | 'armed' | 'reveal' = 'idle';
+  private phase: 'idle' | 'question' | 'armed' | 'reveal' | 'survival' = 'idle';
+  private survival: Survival | null = null;
+  private survivalSeq = 0;
+  private survivalThisShow = false;
+  private survivalSims: number;
+  private lastTapped = -1;
   private timers = new Set<NodeJS.Timeout>();
   private tickTimer: NodeJS.Timeout;
   private tickMs: number;
@@ -99,6 +108,7 @@ export class Room {
     this.botCount = opts.bots ?? 0;
     this.tickMs = opts.tickMs ?? 100;
     this.frameBudget = opts.frameBudget ?? 50_000;
+    this.survivalSims = opts.survivalSims ?? 0;
     this.tickTimer = setInterval(() => this.tick(), 20);
     for (let i = 0; i < this.botCount; i++) this.addBot(i);
     if (this.autopilot) this.scheduleAutopilot(2_000);
@@ -172,7 +182,7 @@ export class Room {
   // ---------- rounds ----------
 
   startRound(kind: RoundKind, questionId?: string): { ok: true; id: number } | { ok: false; error: string } {
-    if (this.phase === 'question' || this.phase === 'armed') return { ok: false, error: 'round_in_progress' };
+    if (this.phase === 'question' || this.phase === 'armed' || this.phase === 'survival') return { ok: false, error: 'round_in_progress' };
     this.clearTimers();
     this.lastActivity = Date.now();
     const now = Date.now();
@@ -373,6 +383,8 @@ export class Room {
   resetShow(): void {
     this.clearTimers();
     this.round = null;
+    this.survival = null;
+    this.survivalThisShow = false;
     this.phase = 'idle';
     this.show++;
     this.roundsInShow = 0;
@@ -389,6 +401,68 @@ export class Room {
     if (this.autopilot) this.scheduleAutopilot(3_000);
   }
 
+  // ---------- Last One Standing ----------
+
+  startSurvival(sims = 0): { ok: true; game: number; entrants: number } | { ok: false; error: string } {
+    if (this.phase !== 'idle') return { ok: false, error: 'round_in_progress' };
+    this.clearTimers();
+    this.lastActivity = Date.now();
+    const entrants: Entrant[] = [];
+    for (const p of this.players.values()) {
+      if (p.bot) entrants.push({ id: p.id, name: p.name, sim: true, skill: 0.3 + Math.random() * 0.6 });
+      else if (p.sockets.size > 0) entrants.push({ id: p.id, name: p.name, sim: false, skill: 0 });
+    }
+    const names = ['nova', 'pixel', 'blaze', 'echo', 'zest', 'orbit', 'jinx', 'comet', 'rune', 'dash', 'flux', 'volt'];
+    const n = Math.max(0, Math.min(100_000, Math.floor(sims)));
+    for (let i = 0; i < n; i++) {
+      entrants.push({ id: `sim-${i}`, name: `${names[i % names.length]}_${1000 + i} (sim)`, sim: true, skill: Math.random() });
+    }
+    if (entrants.length < 2) return { ok: false, error: 'need_two_players' };
+    const game = ++this.survivalSeq;
+    this.phase = 'survival';
+    this.survivalThisShow = true;
+    this.survival = new Survival(game, entrants, {
+      broadcast: (m) => this.broadcast(m),
+      sendTo: (id, m) => this.players.get(id)?.sockets.forEach((s) => this.send(s, m)),
+      later: (fn, ms) => this.later(fn, ms),
+      onEnd: (sum) => {
+        if (this.survival?.game !== sum.game) return;
+        for (const [id, depth] of sum.depth) {
+          const p = this.players.get(id);
+          if (!p) continue;
+          const won = sum.winner.id === id;
+          const points = depth * 100 + (won ? 500 : 0);
+          if (points > 0) this.addScore(p, points);
+          if (p.account) {
+            p.account.coins += depth * 5 + (won ? 50 : 0);
+            p.account.xp += points;
+            const unlocked = [...markPlayedToday(p.account), grant(p.account, 'first_answer')];
+            if (depth >= 5) unlocked.push(grant(p.account, 'survivor_5'));
+            if (won) unlocked.push(grant(p.account, 'last_standing'));
+            this.store.touch(p.account);
+            for (const a of unlocked) if (a) p.sockets.forEach((s) => this.send(s, { t: 'ach', a }));
+          }
+        }
+        this.survival = null;
+        this.phase = 'idle';
+        this.flushLeaderboard();
+        this.broadcast({ t: 'idle', show: this.show, roundsInShow: this.roundsInShow });
+        if (this.autopilot) this.scheduleAutopilot(2_000);
+      },
+    });
+    this.survival.start();
+    return { ok: true, game, entrants: entrants.length };
+  }
+
+  survivalTap(player: Player, stage: number, choice: number): void {
+    if (!this.survival) {
+      player.sockets.forEach((s) => this.send(s, { t: 'sv_ack', s: stage, ok: false, reason: 'closed' }));
+      return;
+    }
+    this.stats.answers++;
+    this.survival.tap(player.id, stage, choice);
+  }
+
   // ---------- autopilot + simulated crowd ----------
 
   private scheduleAutopilot(delay: number): void {
@@ -399,7 +473,12 @@ export class Room {
   private autopilotStep(): void {
     if (!this.autopilot) return;
     if (this.phase !== 'idle') return this.scheduleAutopilot(1_000);
-    if (this.roundsInShow >= 10) {
+    if (!this.survivalThisShow && this.roundsInShow === 0) {
+      // Every show opens with Last One Standing, then regular rounds.
+      const out = this.startSurvival(this.survivalSims);
+      if (out.ok) return this.scheduleAutopilot(5_000);
+    }
+    if (this.roundsInShow >= ROUNDS_PER_SHOW) {
       this.resetShow();
       return;
     }
@@ -453,6 +532,7 @@ export class Room {
     return {
       ...this.snapshot(),
       t: 'hello',
+      sv: this.survival?.snapshot(p.id) ?? null,
       you: { id: p.id, name: p.name, score: p.score, rank: this.rank.rankOf(p.score), streak: p.streak },
     };
   }
@@ -469,6 +549,8 @@ export class Room {
       lb: this.leaderboardFrame(),
       autopilot: this.autopilot,
       bots: this.botCount,
+      roundsPerShow: ROUNDS_PER_SHOW,
+      sv: this.survival?.snapshot() ?? null,
     };
   }
 
@@ -480,6 +562,7 @@ export class Room {
       players: this.players.size,
       viewers: this.viewerCount,
       answers: this.round?.answers.size ?? 0,
+      sv: this.survival ? { alive: this.survival.aliveCount, tapped: this.survival.tapped() } : null,
       ts: Date.now(),
     };
   }
@@ -498,7 +581,14 @@ export class Room {
     if (Date.now() - this.lastFlush < this.leaderboardIntervalMs) return;
     const viewers = this.viewerCount;
     const answers = this.round?.answers.size ?? 0;
-    if (this.version === this.lastSentVersion && viewers === this.lastViewerCount && answers === this.lastAnswerCount) return;
+    const tapped = this.survival?.tapped() ?? -1;
+    if (
+      this.version === this.lastSentVersion &&
+      viewers === this.lastViewerCount &&
+      answers === this.lastAnswerCount &&
+      tapped === this.lastTapped
+    )
+      return;
     this.flushLeaderboard();
   }
 
@@ -507,6 +597,7 @@ export class Room {
     this.lastSentVersion = this.version;
     this.lastViewerCount = this.viewerCount;
     this.lastAnswerCount = this.round?.answers.size ?? 0;
+    this.lastTapped = this.survival?.tapped() ?? -1;
     this.broadcast(this.leaderboardFrame());
     if (this.hosts.size && this.round) {
       const frame = Buffer.from(JSON.stringify({
