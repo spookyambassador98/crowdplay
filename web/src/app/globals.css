@@ -342,3 +342,15 @@ html:not(.cpx-ready) .cpx-hud { opacity: 0; }
 }
 .cpx-bigbutton > span:first-child { text-shadow: 0 2px 18px rgba(7, 7, 10, 0.9); }
 .cpx-bigbutton-on { border-color: var(--color-volt); transform: scale(0.97); }
+
+/* 4D scrolling: headlines bend with scroll speed (--cpx-v, -1..1) and split into colour. */
+.cpx-landing section :is(h1, h2) {
+  transform: perspective(1100px) rotateX(calc(var(--cpx-v, 0) * -16deg)) skewY(calc(var(--cpx-v, 0) * 2.5deg)) scaleY(calc(1 + var(--cpx-v, 0) * var(--cpx-v, 0) * 0.12));
+  text-shadow:
+    calc(var(--cpx-v, 0) * 9px) 0 0 rgba(255, 61, 127, 0.55),
+    calc(var(--cpx-v, 0) * -9px) 0 0 rgba(56, 225, 255, 0.55),
+    0 2px 24px rgba(7, 7, 10, 0.85);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cpx-landing section :is(h1, h2) { transform: none; }
+}
