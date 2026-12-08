@@ -16,7 +16,7 @@ export function Leaderboard({ lb, youId, compact = false }: { lb: Lb | null; you
     const next = new Map<string, number>();
     for (const el of Array.from(list.children) as HTMLElement[]) {
       const id = el.dataset.id!;
-      const top = el.offsetTop; // layout position, ignores transforms
+      const top = el.offsetTop; // layout position inside the list (the list is positioned), ignores transforms
       // Offset of a still-running animation, so a new move starts where the row is drawn now.
       const running = el.getBoundingClientRect().top - listTop - top;
       el.getAnimations().forEach((a) => a.cancel());
@@ -45,7 +45,7 @@ export function Leaderboard({ lb, youId, compact = false }: { lb: Lb | null; you
       {top.length === 0 ? (
         <p className="rounded-xl border border-dashed border-line p-4 text-sm text-mute">Scores appear after the first answer.</p>
       ) : (
-        <ol ref={listRef} className="space-y-1.5" data-testid="leaderboard">
+        <ol ref={listRef} className="relative space-y-1.5" data-testid="leaderboard">
           {top.slice(0, compact ? 5 : 10).map((row, i) => {
             const you = row.id === youId;
             return (
