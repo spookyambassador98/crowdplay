@@ -4,6 +4,10 @@ test('landing shows the live room and leads to play', async ({ page }) => {
   await page.goto('/');
   // The site waits inside one big button until it is pressed.
   await expect(page.getByTestId('press')).toBeEnabled({ timeout: 10_000 });
+  // Fixed layers must stay pinned to the viewport (a transform or transform-style
+  // on a wrapper would stretch them over the whole page and hide the button).
+  const box = await page.locator('.cpx-loader').boundingBox();
+  expect(box?.height).toBe(page.viewportSize()?.height);
   await page.getByTestId('press').click();
   await expect(page.getByTestId('press')).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('ONE HOST.');
