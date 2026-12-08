@@ -342,3 +342,31 @@ html:not(.cpx-ready) .cpx-hud { opacity: 0; }
 }
 .cpx-bigbutton > span:first-child { text-shadow: 0 2px 18px rgba(7, 7, 10, 0.9); }
 .cpx-bigbutton-on { border-color: var(--color-volt); transform: scale(0.97); }
+
+/* 4D scrolling: headlines bend with scroll speed (--cpx-v, -1..1) and split into colour. */
+main :is(h1, h2) {
+  transform: perspective(1100px) rotateX(calc(var(--cpx-v, 0) * -16deg)) skewY(calc(var(--cpx-v, 0) * 2.5deg)) scaleY(calc(1 + var(--cpx-v, 0) * var(--cpx-v, 0) * 0.12));
+  text-shadow:
+    calc(var(--cpx-v, 0) * 9px) 0 0 rgba(255, 61, 127, 0.55),
+    calc(var(--cpx-v, 0) * -9px) 0 0 rgba(56, 225, 255, 0.55),
+    0 2px 24px rgba(7, 7, 10, 0.85);
+}
+@media (prefers-reduced-motion: reduce) {
+  main :is(h1, h2) { transform: none; }
+}
+
+/* ── Inner pages ── */
+.cp-backdrop { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; }
+.cp-page { transform-style: preserve-3d; overflow-x: clip; }
+/* Cards lean toward the pointer in 3D and catch a little light. */
+.cp-tilt {
+  transform: perspective(900px) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg));
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s ease, border-color 0.35s ease;
+  will-change: transform;
+}
+.cp-tilt:hover {
+  box-shadow: 0 40px 80px -40px rgba(215, 255, 58, 0.28), 0 0 0 1px rgba(244, 241, 234, 0.08) inset;
+  background-image: radial-gradient(420px circle at var(--gx, 50%) var(--gy, 50%), rgba(244, 241, 234, 0.06), transparent 60%);
+}
+/* Cards over the backdrop: a touch of glass. */
+main .cp-page :is(.bg-ink-2) { background-color: rgb(15 15 21 / 0.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }

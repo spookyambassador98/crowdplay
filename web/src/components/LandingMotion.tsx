@@ -35,6 +35,21 @@ export function LandingMotion() {
       ScrollTrigger.config({ ignoreMobileResize: true });
       const lenis = new Lenis({ lerp: 0.1, wheelMultiplier: 0.9 });
       lenis.on('scroll', ScrollTrigger.update);
+      // 4D scrolling: speed bends the scene (lens, roll, the fourth axis) and the type.
+      const root = document.documentElement;
+      let vel = 0;
+      lenis.on('scroll', (l: { velocity: number }) => {
+        vel = Math.max(-1, Math.min(1, l.velocity / 45));
+      });
+      let shownV = 0;
+      const warpTick = () => {
+        vel *= 0.9;
+        shownV += (vel - shownV) * 0.18;
+        if (Math.abs(shownV) < 0.001) shownV = 0;
+        setTarget({ warp: shownV });
+        root.style.setProperty('--cpx-v', shownV.toFixed(3));
+      };
+      gsap.ticker.add(warpTick);
       const tick = (time: number) => lenis.raf(time * 1000);
       gsap.ticker.add(tick);
       gsap.ticker.lagSmoothing(0);
@@ -63,7 +78,7 @@ export function LandingMotion() {
         });
 
         // 01 · Last One Standing: the button breaks into a thousand, then half go dark per stage.
-        span('#cp-survive', 'top bottom', 'top top', (p) => setTarget({ split: p, x: mix(0.86, 0, p), zoom: mix(heroZoom, 1, p), lit: 1, vote: 0, twist: 0 }));
+        span('#cp-survive', 'top bottom', 'top top', (p) => setTarget({ hyper: 0, split: p, x: mix(0.86, 0, p), zoom: mix(heroZoom, 1, p), lit: 1, vote: 0, twist: 0 }));
         const sCount = document.getElementById('cp-survive-count')!;
         const sStage = document.getElementById('cp-survive-stage')!;
         const sBar = document.getElementById('cp-survive-bar')!;
@@ -94,7 +109,7 @@ export function LandingMotion() {
         });
 
         // 02 · Crowd vs Host: everyone back on, the field leans with the vote.
-        span('#cp-crowd', 'top bottom', 'top 30%', (p) => setTarget({ lit: mix(0.001, 1, p), vote: p, split: 1, x: 0 }));
+        span('#cp-crowd', 'top bottom', 'top 30%', (p) => setTarget({ lit: mix(0.001, 1, p), vote: p, split: 1, x: 0, hyper: Math.sin(p * Math.PI) }));
         ScrollTrigger.create({ trigger: '#cp-crowd', start: 'top 75%', onEnter: () => count('1,000,000') });
         const fills = gsap.utils.toArray<HTMLElement>('[data-vote]');
         span('#cp-crowd', 'top top', 'bottom bottom', (p) => {
@@ -110,10 +125,11 @@ export function LandingMotion() {
         });
 
         // 03 · The Million Button: the thousand gather back into one.
-        span('#cp-hold', 'top bottom', 'top 25%', (p) => setTarget({ split: 1 - p, vote: 1 - p, twist: 0, x: mix(0, 0.74, p), lit: 1 }));
+        span('#cp-hold', 'top bottom', 'top 25%', (p) => setTarget({ split: 1 - p, vote: 1 - p, twist: 0, x: mix(0, 0.74, p), lit: 1, hyper: 0 }));
 
         // 04 · Built to hold: the button steps back, small, behind the numbers.
-        span('#cp-ring', 'top bottom', 'top top', (p) => setTarget({ x: mix(0.74, 0, p), zoom: mix(1, 0.6, p) }));
+        // The thousand come back as one 4D figure turning round the numbers.
+        span('#cp-ring', 'top bottom', 'top top', (p) => setTarget({ x: mix(0.74, 0, p), zoom: mix(1, 0.6, p), hyper: p }));
         const orbit = document.querySelector<HTMLElement>('.cpx-orbit');
         const cards = gsap.utils.toArray<HTMLElement>('.cpx-card');
         const data: { v: string; detail: string }[] = JSON.parse(document.getElementById('cp-ring-data')?.textContent || '[]');
@@ -151,7 +167,7 @@ export function LandingMotion() {
         }
 
         // 05 · Your turn: one button, centre stage, lit up.
-        span('#cp-finale', 'top bottom', 'center center', (p) => setTarget({ zoom: mix(0.6, mobile ? 0.8 : 0.9, p), glow: p, x: 0 }));
+        span('#cp-finale', 'top bottom', 'center center', (p) => setTarget({ zoom: mix(0.6, mobile ? 0.8 : 0.9, p), glow: p, x: 0, hyper: 1 - p }));
       });
 
       ScrollTrigger.sort();
@@ -160,6 +176,8 @@ export function LandingMotion() {
       cleanup = () => {
         ctx.revert();
         gsap.ticker.remove(tick);
+        gsap.ticker.remove(warpTick);
+        root.style.removeProperty('--cpx-v');
         lenis.destroy();
       };
     };

@@ -3,6 +3,8 @@ import { Geist, Instrument_Serif, JetBrains_Mono, Unbounded } from 'next/font/go
 import { Nav } from '@/components/Nav';
 import { Footer } from '@/components/Footer';
 import { HideOnHome } from '@/components/HideOnHome';
+import { SiteBackdrop } from '@/components/SiteBackdrop';
+import { PageMotion } from '@/components/PageMotion';
 import './globals.css';
 
 const unbounded = Unbounded({ variable: '--font-unbounded', subsets: ['latin'], weight: ['500', '700', '900'] });
@@ -26,10 +28,12 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="en" className={`${unbounded.variable} ${instrument.variable} ${geist.variable} ${jetbrains.variable} antialiased`}>
       <body className="flex min-h-dvh flex-col">
+        <SiteBackdrop />
+        <PageMotion />
         <HideOnHome>
           <Nav />
         </HideOnHome>
-        <main className="flex-1">{children}</main>
+        <main className="relative z-[1] flex-1">{children}</main>
         <HideOnHome>
           <Footer />
         </HideOnHome>

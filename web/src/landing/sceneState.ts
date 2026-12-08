@@ -25,9 +25,13 @@ export interface SceneValues {
   zoom: number;
   /** Extra glow, 0..1. */
   glow: number;
+  /** 0 = the 1,000 sit on the floor, 1 = they form a 4D torus turning through the fourth axis. */
+  hyper: number;
+  /** Scroll velocity, about -1..1: bends the camera and speeds up the 4D turn. */
+  warp: number;
 }
 
-const initial: SceneValues = { load: 0, press: 0, split: 0, lit: 1, twist: 0, vote: 0, pulse: 0, x: 0, zoom: 1, glow: 0 };
+const initial: SceneValues = { load: 0, press: 0, split: 0, lit: 1, twist: 0, vote: 0, pulse: 0, x: 0, zoom: 1, glow: 0, hyper: 0, warp: 0 };
 
 export const scene = {
   target: { ...initial },

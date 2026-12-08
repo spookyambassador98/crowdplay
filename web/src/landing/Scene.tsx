@@ -246,6 +246,7 @@ export function Scene() {
       const SKY = new THREE.Color(0x38e1ff);
       const HOT = new THREE.Color(0xff3d7f);
       const tmpC = new THREE.Color();
+      const tmpH = new THREE.Color();
       const m4 = new THREE.Matrix4();
       const q = new THREE.Quaternion();
       const pv = new THREE.Vector3();
@@ -280,7 +281,8 @@ export function Scene() {
         return t * t * (3 - 2 * t);
       };
       const keys = Object.keys(state.current) as (keyof SceneValues)[];
-      const rate: Partial<Record<keyof SceneValues, number>> = { press: 3, pulse: 2.2, split: 0.8 };
+      const rate: Partial<Record<keyof SceneValues, number>> = { press: 3, pulse: 2.2, split: 0.8, hyper: 0.7, warp: 2.5 };
+      let phase4 = 0;
       let raf = 0;
       let last = performance.now();
       let time = 0;
@@ -300,9 +302,16 @@ export function Scene() {
         // Camera: a slow breath plus pointer parallax.
         px += (tpx - px) * k;
         py += (tpy - py) * k;
+        // Scroll speed bends space: the lens widens and the frame rolls a little.
+        const wv = reduced ? 0 : s.warp;
         const camZ = narrow ? 17 : 13;
         camera.position.set(px * 1.2 + Math.sin(time * 0.2) * 0.3, (narrow ? 5 : 3.7) - py * 0.8, camZ);
         camera.lookAt(0, narrow ? 1.4 : 0.6, 0);
+        camera.rotateZ(wv * 0.05);
+        camera.fov = (narrow ? 44 : 34) + Math.abs(wv) * 9;
+        camera.updateProjectionMatrix();
+        // The fourth axis turns on its own, faster while you scroll.
+        phase4 += dt * (reduced ? 0.05 : 0.32 + Math.abs(wv) * 2.4);
 
         // Where the button lives in the frame.
         const bx = narrow ? 0 : s.x * 3.6;
@@ -340,15 +349,28 @@ export function Scene() {
         shockMat.opacity = shockT < 1.4 ? (1 - st) ** 2 : 0;
 
         // The field of 1,000.
-        const field = s.split > 0.002;
+        const hy = s.hyper;
+        const field = s.split > 0.002 || hy > 0.002;
         minis.visible = field;
         if (field) {
+          // 4D: a Clifford torus (cos a, sin a, cos b, sin b) turned in the XW and YZ
+          // planes, then projected from 4D to 3D. It turns itself inside out as it spins.
+          const c1 = Math.cos(phase4);
+          const s1 = Math.sin(phase4);
+          const c2 = Math.cos(phase4 * 0.61 + 1);
+          const s2 = Math.sin(phase4 * 0.61 + 1);
+          const c3 = Math.cos(phase4 * 0.37);
+          const s3 = Math.sin(phase4 * 0.37);
+          const HS = narrow ? 2.1 : 2.6;
+          const hcx = bx;
+          const hcy = narrow ? 2.5 : 1.8;
+          const stretch = 1 + Math.abs(wv) * 1.6;
           const lean = s.twist * 0.32;
           const cosL = Math.cos(lean);
           const sinL = Math.sin(lean);
           const gx = narrow ? 0 : 1.2;
           for (let i = 0; i < N; i++) {
-            const t = smooth(seed[i] * 0.45, seed[i] * 0.45 + 0.55, s.split);
+            const t = Math.max(smooth(seed[i] * 0.45, seed[i] * 0.45 + 0.55, s.split), hy);
             let x = grid[i * 2];
             let z = grid[i * 2 + 1];
             // lean toward the vote
@@ -359,18 +381,47 @@ export function Scene() {
             const px3 = bx + (x - bx) * t;
             const pz3 = bz + (z - bz) * t;
             const py3 = Math.sin(t * Math.PI) * 2.2 + (on ? wave + 0.02 : -0.05);
-            pv.set(px3, py3, pz3);
-            euler.set(0, 0, 0);
+            let sc = t * (on ? 1 : 0.92);
+            let sy = on ? sc * stretch : sc * 0.5;
+            if (hy > 0.002) {
+              const a = ((i % COLS) / COLS) * Math.PI * 2;
+              const b = (Math.floor(i / COLS) / ROWS) * Math.PI * 2;
+              let X = Math.cos(a) * 0.7071;
+              let Y = Math.sin(a) * 0.7071;
+              let Z = Math.cos(b) * 0.7071;
+              let W = Math.sin(b) * 0.7071;
+              [X, W] = [X * c1 - W * s1, X * s1 + W * c1];
+              [Y, Z] = [Y * c2 - Z * s2, Y * s2 + Z * c2];
+              [Z, W] = [Z * c3 - W * s3, Z * s3 + W * c3];
+              const f = 1 / (1.6 - W);
+              const hx = hcx + X * f * HS;
+              const hyy = hcy + Y * f * HS;
+              const hz = Z * f * HS;
+              pv.set(px3 + (hx - px3) * hy, py3 + (hyy - py3) * hy, pz3 + (hz - pz3) * hy);
+              euler.set(a * hy, b * hy, phase4 * hy);
+              const hs = 0.55 + f * 0.55;
+              sc = sc + (hs - sc) * hy;
+              sy = sy + (hs - sy) * hy;
+            } else {
+              pv.set(px3, py3, pz3);
+              euler.set(0, 0, 0);
+            }
             q.setFromEuler(euler);
-            const sc = t * (on ? 1 : 0.92);
-            sv.set(sc, on ? sc : sc * 0.5, sc);
+            sv.set(sc, sy, sc);
             m4.compose(pv, q, sv);
             minis.setMatrixAt(i, m4);
-            if (!on) tmpC.copy(DARK);
+            if (!on && hy < 0.5) tmpC.copy(DARK);
             else if (s.vote > 0.01) {
               const side = x - gx < -1.5 ? HOT : x - gx > 1.5 ? VOLT : SKY;
               tmpC.copy(VOLT).lerp(side, s.vote);
             } else tmpC.copy(VOLT);
+            if (hy > 0.002) {
+              // Colour runs round the torus: pink → sky → volt.
+              const g = 0.5 + 0.5 * Math.sin((Math.floor(i / COLS) / ROWS) * Math.PI * 2 + phase4 * 0.5);
+              if (g < 0.5) tmpH.copy(HOT).lerp(SKY, g * 2);
+              else tmpH.copy(SKY).lerp(VOLT, (g - 0.5) * 2);
+              tmpC.lerp(tmpH, hy);
+            }
             minis.setColorAt(i, tmpC);
           }
           minis.instanceMatrix.needsUpdate = true;
