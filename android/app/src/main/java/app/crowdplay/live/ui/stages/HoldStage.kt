@@ -56,11 +56,9 @@ fun HoldStage(state: LiveState, onHold: (Boolean) -> Unit) {
     val haptics = LocalHaptics.current
     val now = rememberNow()
     val canPlay = hd.phase == "ready" || (hd.phase == "live" && hd.you == "in")
-    val elapsed = when {
-        hd.phase == "live" && hd.goAt != null -> now - hd.goAt
-        else -> (hd.endMs ?: 0).toLong()
-    }
-    val readyLeft = hd.readyAt?.let { ((it - now + 999) / 1000).coerceAtLeast(0) } ?: 0
+    val goAt = hd.goAt
+    val elapsed: Long = if (hd.phase == "live" && goAt != null) now - goAt else (hd.endMs ?: 0).toLong()
+    val readyLeft: Long = hd.readyAt?.let { ((it - now + 999) / 1000).coerceAtLeast(0L) } ?: 0L
     // Keep a distraction on screen for a moment, then clear it; never over the final reveal.
     var fx by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(hd.distractionKey, hd.phase) {
@@ -69,7 +67,7 @@ fun HoldStage(state: LiveState, onHold: (Boolean) -> Unit) {
             return@LaunchedEffect
         }
         fx = hd.distraction
-        delay(if (hd.distraction == "countdown") 3_600 else 2_600)
+        delay(if (hd.distraction == "countdown") 3_600L else 2_600L)
         fx = null
     }
 
@@ -128,7 +126,7 @@ fun HoldStage(state: LiveState, onHold: (Boolean) -> Unit) {
                 hd.phase == "ready" -> "Press and hold before it starts ($readyLeft s)."
                 hd.phase == "live" && hd.you == "in" -> "Do not let go. Whatever happens on screen."
                 hd.phase == "live" && hd.you == "spectator" -> "You were not holding at the start. Next show you are in."
-                hd.you == "out" && hd.resultMs != null -> "You let go at ${fmt(hd.resultMs.toLong())} s · #${hd.resultPlace?.grouped()} of ${hd.resultOf?.grouped()}"
+                hd.you == "out" && hd.resultMs != null -> "You let go at ${fmt((hd.resultMs ?: 0).toLong())} s · #${hd.resultPlace?.grouped()} of ${hd.resultOf?.grouped()}"
                 else -> ""
             },
             style = Type.Body.copy(color = if (hd.you == "out") CP.Hot else CP.Mute, textAlign = TextAlign.Center),
@@ -144,7 +142,7 @@ private fun Distraction(kind: String, key: Int, onBait: () -> Unit) {
     LaunchedEffect(key) { pop.animateTo(1f, spring(Spring.DampingRatioHighBouncy, Spring.StiffnessMedium)) }
     var n by remember(key) { mutableIntStateOf(3) }
     LaunchedEffect(key, kind) {
-        if (kind == "countdown") while (n > 0) { delay(800); n--; haptics.tick() }
+        if (kind == "countdown") while (n > 0) { delay(800L); n--; haptics.tick() }
     }
     val pos = remember(key) { Random.nextFloat() * 0.5f to Random.nextFloat() * 0.6f }
     BoxWithConstraints(Modifier.fillMaxSize()) {
