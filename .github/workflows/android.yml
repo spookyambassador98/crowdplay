@@ -51,10 +51,18 @@ jobs:
       - name: Protocol tests (reducer + live games against the server)
         env:
           CROWDPLAY_SERVER: http://localhost:8787
-        run: ./gradlew :protocol:test --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew :protocol:test 2>&1 | tee /tmp/test.log || { grep -E "^e: |FAILED|AssertionError|expected" /tmp/test.log | head -30 | sed 's/^/::error::/'; exit 1; }
 
       - name: Build the APK
-        run: ./gradlew :app:assembleRelease --stacktrace
+        run: |
+          set -o pipefail
+          # Compiler errors become annotations on the check, readable without opening the log.
+          ./gradlew :app:assembleRelease 2>&1 | tee /tmp/build.log || {
+            grep -E "^e: |error:|ERROR:|What went wrong" -A2 /tmp/build.log | head -60 | sed 's/^/::error::/'
+            exit 1
+          }
 
       - name: Name the APK
         run: |
