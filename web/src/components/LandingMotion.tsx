@@ -1,21 +1,25 @@
 'use client';
 
 import { useEffect } from 'react';
-import { setScreen, setTarget } from '@/landing/sceneState';
+import { setTarget } from '@/landing/sceneState';
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 const count = (detail: string) => window.dispatchEvent(new CustomEvent('cp:count', { detail }));
+const mix = (a: number, b: number, p: number) => a + (b - a) * p;
 
 /**
- * The landing page's choreography, filmed like a broadcast. Scroll only writes
- * targets: the crane camera's place on its path (`cam`), the arena's effects
- * and what the host's big screen shows. The WebGL loop damps toward them.
- * Starts when the preloader hands over; ScrollTriggers are created in page
- * order, because pinned sections push everything below them down.
+ * The landing page's choreography. Scroll only writes targets for the one
+ * object on the page, the Button: where it sits, whether it is one button or
+ * 1,000, how many are lit, which way they lean. The WebGL loop damps toward
+ * them. Starts when the preloader hands over; ScrollTriggers are created in
+ * page order, because pinned sections push everything below them down.
  */
 export function LandingMotion() {
   useEffect(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setTarget({ x: 0.86, zoom: 0.84 });
+      return;
+    }
     let cleanup = () => {};
     let cancelled = false;
 
@@ -35,31 +39,14 @@ export function LandingMotion() {
       gsap.ticker.lagSmoothing(0);
       const mobile = matchMedia('(max-width: 640px)').matches;
 
-      /** The crane flies from shot i-1 to shot i while `sel` scrolls in. */
-      const crane = (sel: string, i: number, end = 'top top') =>
-        ScrollTrigger.create({
-          trigger: sel,
-          start: 'top bottom',
-          end,
-          scrub: true,
-          onUpdate: (st) => setTarget({ cam: i - 1 + st.progress }),
-        });
-      /** While `sel` holds the middle of the screen, the big screen shows this. */
-      const onAir = (sel: string, show: Parameters<typeof setScreen>[0], extra?: () => void) =>
-        ScrollTrigger.create({
-          trigger: sel,
-          start: 'top 50%',
-          end: 'bottom 50%',
-          onToggle: (st) => {
-            if (!st.isActive) return;
-            setScreen(show);
-            extra?.();
-          },
-        });
+      /** Scrubbed span: `fn(p)` with p 0..1 while `sel` moves from start to end. */
+      const span = (sel: string, start: string, end: string, fn: (p: number) => void) =>
+        ScrollTrigger.create({ trigger: sel, start, end, scrub: true, onUpdate: (st) => fn(st.progress) });
 
       const ctx = gsap.context(() => {
-        // 00 · aerial: the arena from the sky.
-        onAir('#cp-hero', { kicker: 'CROWDPLAY LIVE', big: 'ONE HOST', sub: 'A MILLION THUMBS · SAME SECOND' }, () => setTarget({ cam: 0 }));
+        // 00 · one button, off to the right of the headline.
+        const heroZoom = mobile ? 0.7 : 0.84;
+        setTarget({ x: 0.86, zoom: heroZoom, split: 0, glow: 0 });
         gsap.utils.toArray<HTMLElement>('[data-ignite]').forEach((el) => {
           gsap.fromTo(
             el.querySelectorAll('span[data-w]'),
@@ -74,21 +61,12 @@ export function LandingMotion() {
           );
         });
 
-        // 01 · Last One Standing: crane down over the stands; sectors go dark, half each stage.
-        crane('#cp-survive', 1);
+        // 01 · Last One Standing: the button breaks into a thousand, then half go dark per stage.
+        span('#cp-survive', 'top bottom', 'top top', (p) => setTarget({ split: p, x: mix(0.86, 0, p), zoom: mix(heroZoom, 1, p), lit: 1, vote: 0, twist: 0 }));
         const sCount = document.getElementById('cp-survive-count')!;
         const sStage = document.getElementById('cp-survive-stage')!;
         const sBar = document.getElementById('cp-survive-bar')!;
         let lastStage = -1;
-        const survive = (stage: number) => {
-          const left = Math.max(1, Math.round(1000 * 0.5 ** stage));
-          const label = stage === 0 ? 'STAGE 0 · EVERYONE IN' : stage === 10 ? 'STAGE 10 · ONE LEFT STANDING' : `STAGE ${stage} · ${fmt(left)} LEFT`;
-          sCount.textContent = fmt(left);
-          sStage.textContent = label;
-          setTarget({ lit: Math.max(0.0015, 0.5 ** stage) });
-          setScreen({ kicker: 'LAST ONE STANDING', big: fmt(left), sub: label });
-          count(fmt(left));
-        };
         ScrollTrigger.create({
           trigger: '#cp-survive',
           start: 'top top',
@@ -101,9 +79,12 @@ export function LandingMotion() {
             sBar.style.transform = `scaleX(${st.progress})`;
             if (stage === lastStage) return;
             lastStage = stage;
-            survive(stage);
+            const left = Math.max(1, Math.round(1000 * 0.5 ** stage));
+            sCount.textContent = fmt(left);
+            sStage.textContent = stage === 0 ? 'STAGE 0 · EVERYONE IN' : stage === 10 ? 'STAGE 10 · ONE LEFT STANDING' : `STAGE ${stage} · ${fmt(left)} LEFT`;
+            setTarget({ lit: left / 1000 });
+            count(fmt(left));
           },
-          onEnter: () => setTarget({ hue: 0, twist: 0 }),
           onLeaveBack: () => {
             lastStage = -1;
             setTarget({ lit: 1 });
@@ -111,57 +92,37 @@ export function LandingMotion() {
           },
         });
 
-        // 02 · Crowd vs Host: down on the field behind the runner; the vote steers it.
-        crane('#cp-crowd', 2);
-        ScrollTrigger.create({
-          trigger: '#cp-crowd',
-          start: 'top 75%',
-          onEnter: () => {
-            setTarget({ lit: 1, hue: 0.3 });
-            count('1,000,000');
-          },
-          onLeaveBack: () => setTarget({ hue: 0 }),
-        });
+        // 02 · Crowd vs Host: everyone back on, the field leans with the vote.
+        span('#cp-crowd', 'top bottom', 'top 30%', (p) => setTarget({ lit: mix(0.001, 1, p), vote: p, split: 1, x: 0 }));
+        ScrollTrigger.create({ trigger: '#cp-crowd', start: 'top 75%', onEnter: () => count('1,000,000') });
         const fills = gsap.utils.toArray<HTMLElement>('[data-vote]');
-        const arrows = ['←', '↑', '→'];
-        ScrollTrigger.create({
-          trigger: '#cp-crowd',
-          start: 'top top',
-          end: 'bottom bottom',
-          scrub: true,
-          onUpdate: (st) => {
-            const t = Math.sin(st.progress * Math.PI * 2) * 0.8;
-            setTarget({ twist: t });
-            const shares = [0.34 - t * 0.28, 0, 0.34 + t * 0.28];
-            shares[1] = 1 - shares[0] - shares[2];
-            const max = Math.max(...shares);
-            const lead = shares.indexOf(max);
-            fills.forEach((f, i) => {
-              f.style.transform = `scaleY(${shares[i] / max})`;
-              f.dataset.lead = i === lead ? '1' : '0';
-            });
-            setScreen({ kicker: 'CROWD VS HOST', big: arrows[lead], sub: `${Math.round(max * 100)}% OF THE ROOM SAYS GO ${['LEFT', 'STRAIGHT', 'RIGHT'][lead]}` });
-          },
-          onLeave: () => setTarget({ twist: 0 }),
-          onLeaveBack: () => setTarget({ twist: 0 }),
+        span('#cp-crowd', 'top top', 'bottom bottom', (p) => {
+          const t = Math.sin(p * Math.PI * 2) * 0.8;
+          setTarget({ twist: t });
+          const shares = [0.34 - t * 0.28, 0, 0.34 + t * 0.28];
+          shares[1] = 1 - shares[0] - shares[2];
+          const max = Math.max(...shares);
+          fills.forEach((f, i) => {
+            f.style.transform = `scaleY(${shares[i] / max})`;
+            f.dataset.lead = shares[i] === max ? '1' : '0';
+          });
         });
 
-        // 03 · The Million Button: up onto the stage, close on the button.
-        crane('#cp-hold', 3, 'top 20%');
-        onAir('#cp-hold', { kicker: 'THE MILLION BUTTON', big: 'HOLD', sub: 'LAST FINGER ON THE BUTTON WINS' }, () => setTarget({ hue: 0.6, lit: 1, twist: 0 }));
+        // 03 · The Million Button: the thousand gather back into one.
+        span('#cp-hold', 'top bottom', 'top 25%', (p) => setTarget({ split: 1 - p, vote: 1 - p, twist: 0, x: mix(0, 0.74, p), lit: 1 }));
 
-        // 04 · Built to hold: crane up and wide over the stands; the numbers orbit.
-        crane('#cp-ring', 4);
+        // 04 · Built to hold: the button steps back, small, behind the numbers.
+        span('#cp-ring', 'top bottom', 'top top', (p) => setTarget({ x: mix(0.74, 0, p), zoom: mix(1, 0.6, p) }));
         const orbit = document.querySelector<HTMLElement>('.cpx-orbit');
         const cards = gsap.utils.toArray<HTMLElement>('.cpx-card');
-        const data: { v: string; l: string; detail: string }[] = JSON.parse(document.getElementById('cp-ring-data')?.textContent || '[]');
+        const data: { v: string; detail: string }[] = JSON.parse(document.getElementById('cp-ring-data')?.textContent || '[]');
         const n = cards.length;
         if (orbit && n > 1) {
           const step = 360 / n;
           const rN = document.getElementById('cp-ring-n');
           const rD = document.getElementById('cp-ring-detail');
           let active = -1;
-          const place = (p: number, live: boolean) => {
+          const place = (p: number) => {
             const rot = p * (n - 1) * step;
             orbit.style.transform = `translateZ(calc(var(--cpx-r) * -1)) rotateY(${-rot}deg)`;
             cards.forEach((c, i) => {
@@ -170,14 +131,13 @@ export function LandingMotion() {
               c.dataset.front = a < step / 2 ? '1' : '0';
             });
             const idx = Math.round(p * (n - 1));
-            if (idx !== active || live) {
+            if (idx !== active) {
               active = idx;
               if (rN) rN.textContent = `${String(idx + 1).padStart(2, '0')} / ${String(n).padStart(2, '0')}`;
               if (rD) rD.textContent = data[idx]?.detail ?? '';
-              if (live) setScreen({ kicker: 'MEASURED, NOT PROMISED', big: data[idx]?.v ?? '', sub: (data[idx]?.l ?? '').toUpperCase() });
             }
           };
-          place(0, false);
+          place(0);
           ScrollTrigger.create({
             trigger: '#cp-ring',
             start: 'top top',
@@ -185,22 +145,12 @@ export function LandingMotion() {
             pin: true,
             scrub: true,
             snap: { snapTo: 1 / (n - 1), duration: { min: 0.2, max: 0.5 }, ease: 'power2.inOut' },
-            onUpdate: (st) => place(st.progress, true),
-            onToggle: (st) => st.isActive && setTarget({ hue: 0, lit: 1, twist: 0 }),
+            onUpdate: (st) => place(st.progress),
           });
         }
 
-        // 05 · Your turn: the crane flies into the host's screen, and the whole crowd follows.
-        crane('#cp-finale', 5, 'bottom bottom');
-        onAir('#cp-finale', { kicker: '', big: '', sub: '' });
-        ScrollTrigger.create({
-          trigger: '#cp-finale',
-          start: 'top 60%',
-          end: 'bottom bottom',
-          scrub: true,
-          onUpdate: (st) => setTarget({ collapse: st.progress }),
-          onLeaveBack: () => setTarget({ collapse: 0 }),
-        });
+        // 05 · Your turn: one button, centre stage, lit up.
+        span('#cp-finale', 'top bottom', 'center center', (p) => setTarget({ zoom: mix(0.6, mobile ? 0.8 : 0.9, p), glow: p, x: 0 }));
       });
 
       ScrollTrigger.sort();

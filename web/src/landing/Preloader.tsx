@@ -6,20 +6,17 @@ import { scene, setTarget } from './sceneState';
 const MIN_MS = 2_400;
 const MIN_MS_REDUCED = 700;
 const SAFETY_MS = 7_000;
-const BANKS = 4;
-const LAMPS = 12;
 
 /**
- * Stand by: four banks of floodlight lamps strike one by one as real loading
- * (fonts, then the WebGL arena) completes. When the last lamp is on, the
- * shutters split and the arena's four towers switch on for real. A safety
- * timeout means nobody is ever stuck here.
+ * The page loads around the Button: a ring of light closes round it as real
+ * loading (fonts, then the WebGL scene) completes. At 100% the button is
+ * pressed, a shockwave runs out across the floor and the page is handed over.
+ * A safety timeout means nobody is ever stuck here.
  */
 export function Preloader() {
   const [progress, setProgress] = useState(0);
   const [phase, setPhase] = useState<'load' | 'exit' | 'done'>('load');
   const shown = useRef(0);
-  const tcRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -39,11 +36,13 @@ export function Preloader() {
       if (exited) return;
       exited = true;
       setPhase('exit');
-      setTarget({ birth: 1, lights: 4 });
+      setTarget({ press: 1, load: 1 });
+      scene.shock++;
+      setTimeout(() => setTarget({ press: 0 }), 220);
       document.documentElement.classList.remove('cpx-locked');
       document.documentElement.classList.add('cpx-ready');
       window.dispatchEvent(new Event('cp:ready'));
-      setTimeout(() => setPhase('done'), 1_300);
+      setTimeout(() => setPhase('done'), 900);
     };
     const tick = (now: number) => {
       const t = now - start;
@@ -58,11 +57,7 @@ export function Preloader() {
         lastPct = pct;
         setProgress(pct);
       }
-      if (tcRef.current) {
-        const f = Math.floor(t / 40);
-        const p2 = (n: number) => String(n).padStart(2, '0');
-        tcRef.current.textContent = `00:00:${p2(Math.floor(f / 25) % 60)}:${p2(f % 25)}`;
-      }
+      setTarget({ load: shown.current });
       if (shown.current >= 1) {
         setTimeout(exit, 250);
         return;
@@ -80,34 +75,14 @@ export function Preloader() {
   }, []);
 
   if (phase === 'done') return null;
-  // 1, 4, 16, 64, 256 dots as progress climbs.
-  const level = Math.min(4, Math.floor(progress * 5));
-  const side = 2 ** level;
-  const lit = Math.floor(progress * BANKS * LAMPS);
   return (
     <div className={`cpx-loader ${phase === 'exit' ? 'cpx-loader-exit' : ''}`} aria-live="polite" aria-label="Loading">
-      <div className="cpx-shutter cpx-shutter-top" />
-      <div className="cpx-shutter cpx-shutter-bottom" />
-      <div className="cpx-loader-inner">
-        <div className="cpx-banks" aria-hidden>
-          {Array.from({ length: BANKS }, (_, b) => (
-            <div key={b} className="cpx-bank">
-              {Array.from({ length: LAMPS }, (_, l) => (
-                <span key={l} className={b * LAMPS + l < lit ? 'cpx-lamp-on' : ''} />
-              ))}
-            </div>
-          ))}
-        </div>
-        <p className="cpx-loader-title font-display">
-          {progress < 1 ? 'STAND BY' : 'ON AIR'}
-        </p>
-        <p className="cpx-loader-meta font-mono">
-          <span>
-            <i className="cpx-rec" /> CROWDPLAY LIVE · <span ref={tcRef}>00:00:00:00</span>
-          </span>
-          <span>LIGHTS {Math.min(BANKS, Math.floor(progress * BANKS + 0.001))}/{BANKS} · {Math.round(progress * 100).toString().padStart(3, '0')}%</span>
-        </p>
-      </div>
+      <p className="cpx-loader-top font-mono">
+        <span>CROWDPLAY</span>
+        <span>ONE BUTTON · A MILLION THUMBS</span>
+      </p>
+      <p className="cpx-loader-count font-display tabular-nums">{Math.round(progress * 100)}</p>
+      <p className="cpx-loader-hint font-mono">{progress < 1 ? 'LOADING THE ROOM' : 'PRESS'}</p>
     </div>
   );
 }

@@ -301,3 +301,36 @@ html.cpx-cursor-on, html.cpx-cursor-on a, html.cpx-cursor-on button { cursor: no
 /* Text stays readable over the live arena. */
 .cpx-landing section :is(h1, h2, p) { text-shadow: 0 2px 24px rgba(7, 7, 10, 0.85), 0 0 2px rgba(7, 7, 10, 0.6); }
 .cpx-landing .cp-iris { text-shadow: none; filter: drop-shadow(0 2px 18px rgba(7, 7, 10, 0.8)); }
+
+/* ── The Button: loader, hold control ── */
+.cpx-loader {
+  background: radial-gradient(60% 60% at 50% 55%, transparent 0%, rgba(7, 7, 10, 0.55) 100%);
+  transition: opacity 0.8s ease 0.25s;
+}
+.cpx-loader-exit { opacity: 0; }
+.cpx-loader-top {
+  position: absolute; top: 24px; left: 32px; right: 32px; display: flex; justify-content: space-between;
+  font-size: 10px; letter-spacing: 0.35em; color: rgba(244, 241, 234, 0.6);
+}
+.cpx-loader-count {
+  position: absolute; left: 28px; bottom: 10px; font-size: clamp(90px, 16vw, 230px); font-weight: 900; line-height: 0.85;
+  letter-spacing: -0.05em; color: #f4f1ea;
+}
+.cpx-loader-count::after { content: '%'; font-size: 0.3em; margin-left: 0.1em; vertical-align: top; opacity: 0.5; }
+.cpx-loader-hint { position: absolute; right: 32px; bottom: 34px; font-size: 10px; letter-spacing: 0.35em; color: #d7ff3a; }
+@media (max-width: 640px) {
+  .cpx-loader-top { left: 18px; right: 18px; flex-direction: column; gap: 6px; }
+  .cpx-loader-count { left: 14px; }
+  .cpx-loader-hint { right: 18px; }
+}
+html:not(.cpx-ready) .cpx-hud { opacity: 0; }
+.cpx-hud { transition: opacity 0.8s ease 0.4s; }
+
+/* The hold control is a ring over the 3D button; the button itself is in the scene. */
+.cpx-bigbutton {
+  background: radial-gradient(circle, rgba(7, 7, 10, 0) 55%, rgba(215, 255, 58, 0.08) 100%) !important;
+  color: var(--color-paper) !important; border: 1px solid rgba(244, 241, 234, 0.35);
+  box-shadow: none !important; backdrop-filter: none;
+}
+.cpx-bigbutton > span:first-child { text-shadow: 0 2px 18px rgba(7, 7, 10, 0.9); }
+.cpx-bigbutton-on { border-color: var(--color-volt); transform: scale(0.97); }

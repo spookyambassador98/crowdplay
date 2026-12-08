@@ -61,12 +61,12 @@ export default function Home() {
       {/* 00 · The crowd */}
       <section id="cp-hero" data-chapter="00" data-name="THE CROWD" data-count="1,000,000" className="relative flex min-h-[100svh] flex-col justify-end px-4 pb-24 pt-28 sm:px-8 sm:pb-24">
         <p className="cpx-rise font-mono text-[11px] tracking-[0.35em] text-paper/60">REALTIME LIVE SHOWS · UNOFFICIAL CONCEPT</p>
-        <h1 className="mt-5 font-display text-[16.5vw] font-black leading-[0.84] tracking-[-0.03em] sm:text-[11vw]">
+        <h1 className="mt-5 max-w-[62vw] font-display text-[16.5vw] font-black leading-[0.84] tracking-[-0.03em] max-sm:max-w-none sm:text-[8.2vw]">
           <SplitHeadline text="ONE HOST." delay={150} />
           <br />
           <SplitHeadline text="A MILLION" delay={480} />
-          <br className="sm:hidden" />
-          <span className="inline-block overflow-hidden pb-[0.1em] align-bottom sm:ml-[0.25em]">
+          <br />
+          <span className="inline-block overflow-hidden pb-[0.1em] align-bottom">
             <span className="cp-char inline-block font-serif font-normal italic tracking-normal cp-iris" style={{ animationDelay: '820ms' }}>
               thumbs.
             </span>
@@ -90,8 +90,8 @@ export default function Home() {
         </p>
       </section>
 
-      <section data-chapter="00" data-name="THE ARENA" data-count="1,000,000" className="mx-auto max-w-6xl px-4 py-[24vh] sm:px-8">
-        <Ignite text="Every point of light in these stands is a person with a thumb on the screen, playing the same second as you." />
+      <section data-chapter="00" data-name="THE CROWD" data-count="1,000,000" className="mx-auto max-w-6xl px-4 py-[24vh] sm:px-8">
+        <Ignite text="Every show starts the same way: one button, and everyone pressing it in the same second." />
       </section>
 
       {/* 01 · Last One Standing (pinned, scrubbed) */}
@@ -187,12 +187,13 @@ export default function Home() {
       </section>
 
       {/* 05 · You */}
-      <section id="cp-finale" data-chapter="05" data-name="AND THEN, YOU" data-count="1" className="relative flex min-h-[110svh] flex-col items-center justify-center px-4 pb-24 text-center sm:px-8">
+      <section id="cp-finale" data-chapter="05" data-name="AND THEN, YOU" data-count="1" className="relative flex min-h-[100svh] flex-col items-center px-4 pb-24 pt-20 text-center sm:px-8 sm:pb-12 sm:pt-16">
         <Kicker n="05">AND THEN THERE IS ONE</Kicker>
-        <h2 className="mt-6 font-display text-[22vw] font-black leading-[0.82] tracking-[-0.04em] sm:text-[13vw]">
+        <h2 className="mt-4 font-display text-[22vw] font-black leading-[0.82] tracking-[-0.04em] sm:text-[10vw]">
           Your <span className="font-serif font-normal italic tracking-normal cp-iris">turn.</span>
         </h2>
-        <div className="mt-12 flex flex-wrap justify-center gap-3">
+        <div aria-hidden className="min-h-[24vh] flex-1 sm:min-h-[30vh]" />
+        <div className="flex flex-wrap justify-center gap-3">
           <Link href="/play" data-magnetic data-cursor="Play" className="cpx-cta cpx-cta-solid">
             Play now, no sign-up
           </Link>
@@ -200,7 +201,7 @@ export default function Home() {
             Host a room
           </Link>
         </div>
-        <p className="mt-16 max-w-lg font-mono text-[10px] leading-loose tracking-[0.25em] text-paper/45">
+        <p className="mt-8 max-w-lg font-mono text-[10px] leading-loose tracking-[0.25em] text-paper/45">
           DESIGNED AND BUILT BY RAUF PASHABAYLI, DIRECTING CLAUDE CODE. UNOFFICIAL CONCEPT.
           <br />
           <a href="https://github.com/spookyambassador98/crowdplay" className="underline underline-offset-4 hover:text-paper" data-cursor="Code">

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { API_URL } from '@/lib/api';
 
 interface Chapter {
@@ -11,18 +11,14 @@ interface Chapter {
 }
 
 /**
- * The broadcast overlay over the landing page: monogram, nav with a Play
- * button that never leaves the screen, a live viewer count from the real LIVE
- * room, a camera bug with a running timecode, and the crowd count of the
- * chapter on screen. Each chapter change is a hard cut: a flash and a new
- * CAM plate. Blends with `difference`, so it stays legible over the arena.
+ * Fixed HUD over the landing page: monogram, nav with a Play button that never
+ * leaves the screen, a live viewer count from the real LIVE room, and a
+ * chapter meter with the crowd count of the section on screen. Blends with
+ * `difference`, so it stays legible over light and dark.
  */
 export function Hud() {
   const [chapter, setChapter] = useState<Chapter>({ n: '00', name: 'THE CROWD', count: '1,000,000' });
   const [live, setLive] = useState<number | null>(null);
-  const [cut, setCut] = useState(0);
-  const tc = useRef<HTMLSpanElement>(null);
-  const lastN = useRef('00');
 
   useEffect(() => {
     const sections = [...document.querySelectorAll<HTMLElement>('[data-chapter]')];
@@ -31,10 +27,6 @@ export function Hud() {
         for (const e of entries) {
           if (!e.isIntersecting) continue;
           const d = (e.target as HTMLElement).dataset;
-          if (d.chapter !== lastN.current) {
-            lastN.current = d.chapter!;
-            setCut((c) => c + 1);
-          }
           setChapter({ n: d.chapter!, name: d.name ?? '', count: d.count ?? '' });
         }
       },
@@ -53,17 +45,9 @@ export function Hud() {
       if (!stop) setTimeout(poll, 8000);
     };
     const t = setTimeout(poll, 1500);
-    const t0 = performance.now();
-    const p2 = (n: number) => String(n).padStart(2, '0');
-    const clock = setInterval(() => {
-      const f = Math.floor((performance.now() - t0) / 40);
-      const sec = Math.floor(f / 25);
-      if (tc.current) tc.current.textContent = `${p2(Math.floor(sec / 3600))}:${p2(Math.floor(sec / 60) % 60)}:${p2(sec % 60)}:${p2(f % 25)}`;
-    }, 40);
     return () => {
       stop = true;
       clearTimeout(t);
-      clearInterval(clock);
       io.disconnect();
       window.removeEventListener('cp:count', onCount);
     };
@@ -71,7 +55,6 @@ export function Hud() {
 
   return (
     <>
-    {cut > 0 && <div key={cut} className="cpx-cut" aria-hidden />}
     <header className="cpx-hud pointer-events-none fixed inset-x-0 top-0 z-50 text-paper mix-blend-difference">
       <div className="flex items-start justify-between gap-4 px-4 py-4 sm:px-8 sm:py-6">
         <Link href="/" className="pointer-events-auto font-display text-sm font-black tracking-tight" data-cursor="Home" aria-label="Crowdplay home">
@@ -89,13 +72,8 @@ export function Hud() {
         </nav>
       </div>
       <div className="fixed bottom-4 left-4 font-mono text-[10px] tracking-[0.3em] sm:bottom-6 sm:left-8" aria-hidden>
-        <p key={cut} className="cpx-plate">
-          <span className="cpx-rec" /> LIVE · CAM {String(Number(chapter.n) + 1).padStart(2, '0')}
-        </p>
+        <p className="opacity-60">CH {chapter.n} / 05</p>
         <p className="mt-1 text-[11px]">{chapter.name}</p>
-        <p className="mt-1 opacity-60 tabular-nums">
-          <span ref={tc}>00:00:00:00</span>
-        </p>
       </div>
       <div className="fixed bottom-4 right-4 text-right font-mono text-[10px] tracking-[0.3em] sm:bottom-6 sm:right-8" aria-hidden>
         <p className="opacity-60">IN THE ROOM</p>

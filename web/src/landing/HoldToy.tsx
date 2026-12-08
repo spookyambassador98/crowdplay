@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { setScreen, setTarget } from './sceneState';
+import { setTarget } from './sceneState';
 
 /**
  * A local, single-player taste of the Million Button: hold, and the stadium
@@ -23,8 +23,7 @@ export function HoldToy() {
       const t = performance.now() - startRef.current;
       setMs(t);
       setBait(t > 4_000 && t < 6_500);
-      setTarget({ pulse: Math.min(1, 0.35 + t / 12_000) });
-      setScreen({ big: `${(t / 1000).toFixed(1)} S`, sub: t > 4_000 && t < 6_500 ? 'TIME! YOU CAN LET GO' : 'DON’T LET GO' });
+      setTarget({ pulse: Math.min(1, 0.6 + t / 20_000) });
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -39,7 +38,6 @@ export function HoldToy() {
       setBait(false);
       setTarget({ pulse: 0 });
       const t = performance.now() - startRef.current;
-      setScreen({ big: `${(t / 1000).toFixed(1)} S`, sub: 'YOU LET GO · NOW TRY IT AGAINST EVERYONE' });
       setBest((b) => (b === null || t > b ? t : b));
     };
     addEventListener('pointerup', up);
