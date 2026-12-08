@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { AndroidStrip } from './AndroidApp';
 import { useAccount } from '@/lib/useAccount';
 import { useLive, type LiveState, type Reveal } from '@/lib/useLive';
 import { Leaderboard } from './Leaderboard';
@@ -21,6 +22,7 @@ export function PlayClient() {
   return (
     <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 lg:pt-10">
       <GamePicker room={room} />
+      <AndroidStrip />
       {/* Keyed by room: switching games starts a fresh connection and a clean state. */}
       <LiveRoom key={room} room={room} />
     </div>

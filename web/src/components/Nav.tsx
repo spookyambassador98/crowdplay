@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { APK_URL, AndroidIcon } from './AndroidApp';
 
 const links = [
   { href: '/host', label: 'Host', short: 'Host' },
@@ -31,6 +32,12 @@ export function Nav() {
             >
               Play ▸
             </Link>
+          </li>
+          <li>
+            <a href={APK_URL} download className="flex items-center gap-1.5 whitespace-nowrap px-2 py-1.5 text-paper/70 transition hover:text-volt sm:px-2.5" aria-label="Download the Android app">
+              <AndroidIcon className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">App</span>
+            </a>
           </li>
           {links.map((l) => {
             const on = path === l.href;
