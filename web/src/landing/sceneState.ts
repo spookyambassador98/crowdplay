@@ -19,9 +19,13 @@ export interface SceneValues {
   dolly: number;
   /** 0 = sky/hot palette, 1 = volt-heavy. */
   hue: number;
+  /** Camera position along the crane path, 0 (aerial) .. 5 (inside the host's screen). */
+  cam: number;
+  /** Floodlight towers switched on, 0..4. */
+  lights: number;
 }
 
-const initial: SceneValues = { birth: 0, lit: 1, twist: 0, pulse: 0, collapse: 0, dolly: 1, hue: 0 };
+const initial: SceneValues = { birth: 0, lit: 1, twist: 0, pulse: 0, collapse: 0, dolly: 1, hue: 0, cam: 0, lights: 0 };
 
 export const scene = {
   target: { ...initial },
@@ -31,4 +35,13 @@ export const scene = {
 
 export function setTarget(patch: Partial<SceneValues>): void {
   Object.assign(scene.target, patch);
+}
+
+/** What the big screen on the stage shows. Writers set it; the scene redraws when `v` changes. */
+export const screen = { kicker: 'CROWDPLAY LIVE', big: 'ONE HOST', sub: 'A MILLION THUMBS · SAME SECOND', v: 0 };
+export function setScreen(patch: Partial<Omit<typeof screen, 'v'>>): void {
+  const changed = (Object.keys(patch) as (keyof typeof patch)[]).some((k) => screen[k] !== patch[k]);
+  if (!changed) return;
+  Object.assign(screen, patch);
+  screen.v++;
 }

@@ -59,7 +59,7 @@ export default function Home() {
       <div className="cpx-vignette" aria-hidden />
 
       {/* 00 · The crowd */}
-      <section data-chapter="00" data-name="THE CROWD" data-count="1,000,000" className="relative flex min-h-[100svh] flex-col justify-end px-4 pb-24 pt-28 sm:px-8 sm:pb-24">
+      <section id="cp-hero" data-chapter="00" data-name="THE CROWD" data-count="1,000,000" className="relative flex min-h-[100svh] flex-col justify-end px-4 pb-24 pt-28 sm:px-8 sm:pb-24">
         <p className="cpx-rise font-mono text-[11px] tracking-[0.35em] text-paper/60">REALTIME LIVE SHOWS · UNOFFICIAL CONCEPT</p>
         <h1 className="mt-5 font-display text-[16.5vw] font-black leading-[0.84] tracking-[-0.03em] sm:text-[11vw]">
           <SplitHeadline text="ONE HOST." delay={150} />
@@ -90,8 +90,8 @@ export default function Home() {
         </p>
       </section>
 
-      <section data-chapter="00" data-name="THE CROWD" data-count="1,000,000" className="mx-auto max-w-6xl px-4 py-[24vh] sm:px-8">
-        <Ignite text="Every point of light is a seat. Every seat is a person with a thumb on the screen, playing the same second as you." />
+      <section data-chapter="00" data-name="THE ARENA" data-count="1,000,000" className="mx-auto max-w-6xl px-4 py-[24vh] sm:px-8">
+        <Ignite text="Every point of light in these stands is a person with a thumb on the screen, playing the same second as you." />
       </section>
 
       {/* 01 · Last One Standing (pinned, scrubbed) */}
@@ -182,7 +182,7 @@ export default function Home() {
         <script
           type="application/json"
           id="cp-ring-data"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(cards.map((c) => ({ v: c.v, detail: c.detail }))) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(cards.map((c) => ({ v: c.v, l: c.l, detail: c.detail }))) }}
         />
       </section>
 
