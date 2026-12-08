@@ -114,7 +114,7 @@ fun FlashLayer(f: Flash) {
 
 // ---------- confetti ----------
 
-private class Bit(
+internal class Bit(
     var x: Float, var y: Float, var vx: Float, var vy: Float,
     var rot: Float, val spin: Float, val w: Float, val h: Float, val color: Color, var life: Float,
 )
