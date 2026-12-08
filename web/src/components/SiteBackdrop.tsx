@@ -4,26 +4,30 @@ import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { warp } from '@/lib/warp';
 
-/** Per page: where the figure sits (x in world units), how big, how bright. */
-const LOOK: Record<string, { x: number; y: number; size: number; alpha: number }> = {
-  '/play': { x: 4.4, y: -0.6, size: 0.8, alpha: 0.35 },
-  '/host': { x: 3.6, y: -0.2, size: 1, alpha: 0.6 },
-  '/shop': { x: 3.8, y: 0.2, size: 1, alpha: 0.7 },
-  '/account': { x: 3.8, y: 0.2, size: 0.95, alpha: 0.65 },
-  '/how': { x: 3.9, y: 0.4, size: 1.05, alpha: 0.55 },
+/** Per page: where the horizon sits (share of the viewport height) and how bright the field is. */
+const LOOK: Record<string, { horizon: number; alpha: number }> = {
+  '/play': { horizon: 0.56, alpha: 0.6 },
+  '/host': { horizon: 0.5, alpha: 0.8 },
+  '/shop': { horizon: 0.48, alpha: 0.85 },
+  '/account': { horizon: 0.48, alpha: 0.85 },
+  '/how': { horizon: 0.5, alpha: 0.75 },
 };
 
+const HOT = [255, 61, 127];
+const SKY = [56, 225, 255];
+const VOLT = [215, 255, 58];
+
 /**
- * The brand object for every page but the landing: the crowd of small arcade
- * buttons as a 4D figure (a Clifford torus turned through the fourth axis and
- * projected to 3D) floating behind the content. Scrolling turns it through
- * the fourth axis; scroll speed bends the lens; every page change folds it
- * inside out once. One fixed canvas, low instance count, paused when hidden.
+ * The backdrop for every page but the landing: the crowd itself. A stadium of
+ * phone lights on a floor that runs to the horizon, with a Mexican wave rolling
+ * through it. Scrolling walks you through the crowd and speeds the wave up;
+ * every page change sends a ripple out from the centre. Canvas 2D, a few
+ * thousand points, 30 fps on phones, paused when the tab is hidden.
  */
 export function SiteBackdrop() {
   const pathname = usePathname();
   const home = pathname === '/';
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLCanvasElement>(null);
   const lookRef = useRef(LOOK[pathname] ?? LOOK['/how']);
   lookRef.current = LOOK[pathname] ?? LOOK['/how'];
 
@@ -33,176 +37,120 @@ export function SiteBackdrop() {
 
   useEffect(() => {
     if (home) return;
-    const host = ref.current!;
-    let disposed = false;
-    let cleanup = () => {};
+    const cv = ref.current!;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    const coarse = matchMedia('(pointer: coarse)').matches;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Rows are spaced evenly on screen (so the near stands are as full as the far
+    // ones) and each row sits at the depth that puts it there.
+    const COLS = coarse ? 34 : 150;
+    const ROWS = coarse ? 30 : 44;
+    // A fixed scatter so the crowd is not a perfect grid, and now and then a phone flashes.
+    const jitter = Float32Array.from({ length: COLS * ROWS * 2 }, () => Math.random() - 0.5);
+    const flashAt = Float32Array.from({ length: COLS * ROWS }, () => Math.random() * 40);
 
-    (async () => {
-      const [THREE, { RoomEnvironment }] = await Promise.all([import('three'), import('three/examples/jsm/environments/RoomEnvironment.js')]);
-      if (disposed) return;
-      const coarse = matchMedia('(pointer: coarse)').matches;
-      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      let renderer: InstanceType<typeof THREE.WebGLRenderer>;
-      try {
-        renderer = new THREE.WebGLRenderer({ antialias: !coarse, alpha: true, powerPreference: 'low-power' });
-      } catch {
+    let w = 0;
+    let h = 0;
+    let dpr = 1;
+    const resize = () => {
+      dpr = coarse ? 1 : Math.min(devicePixelRatio, 1.5);
+      w = innerWidth;
+      h = innerHeight;
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    };
+    resize();
+    addEventListener('resize', resize);
+
+    let tpx = 0;
+    let px = 0;
+    const onMove = (ev: PointerEvent) => {
+      tpx = ev.clientX / innerWidth - 0.5;
+    };
+    addEventListener('pointermove', onMove, { passive: true });
+
+    const cur = { horizon: lookRef.current.horizon, alpha: 0 };
+    let t = 0;
+    let ripple = -1; // age of the page-change ripple in seconds, -1 when idle
+    let raf = 0;
+    let last = performance.now();
+    let skip = false;
+
+    const draw = (now: number) => {
+      raf = requestAnimationFrame(draw);
+      if (document.hidden) {
+        last = now;
         return;
       }
-      renderer.setPixelRatio(coarse ? 1 : Math.min(devicePixelRatio, 1.5));
-      renderer.toneMapping = THREE.NeutralToneMapping;
-      host.appendChild(renderer.domElement);
-      renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+      if (coarse && (skip = !skip)) return;
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const k = 1 - Math.pow(0.003, dt);
+      const look = lookRef.current;
+      cur.horizon += (look.horizon - cur.horizon) * k;
+      cur.alpha += ((coarse ? look.alpha * 0.8 : look.alpha) - cur.alpha) * k;
+      cv.style.opacity = cur.alpha.toFixed(3);
+      px += (tpx - px) * k;
 
-      const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
-      const bin: { dispose(): void }[] = [];
-      const keep = <T extends { dispose(): void }>(x: T) => (bin.push(x), x);
-      const pmrem = keep(new THREE.PMREMGenerator(renderer));
-      scene.environment = keep(pmrem.fromScene(new RoomEnvironment(), 0.04).texture);
-      scene.environmentIntensity = 0.6;
-      scene.add(new THREE.AmbientLight(0xffffff, 0.2));
-      const key = new THREE.DirectionalLight(0xfff4e0, 2.2);
-      key.position.set(-4, 8, 6);
-      scene.add(key);
-      const rimA = new THREE.PointLight(0xff3d7f, 14, 30, 1.6);
-      rimA.position.set(6, -2, 3);
-      const rimB = new THREE.PointLight(0x38e1ff, 12, 30, 1.6);
-      rimB.position.set(-2, 4, 4);
-      scene.add(rimA, rimB);
+      if (warp.kick > 0) {
+        ripple = 0;
+        warp.kick = 0;
+      }
+      if (ripple >= 0) ripple = ripple > 3 ? -1 : ripple + dt;
+      const v = reduced ? 0 : warp.v;
+      t += dt * (reduced ? 0.15 : 1 + Math.abs(v) * 4);
+      // Scrolling walks forward through the crowd (one row per 120 px).
+      const walk = reduced ? 0 : (scrollY / 120) % 1;
 
-      const COLS = coarse ? 18 : 26;
-      const ROWS = coarse ? 13 : 18;
-      const N = COLS * ROWS;
-      const geo = keep(new THREE.CylinderGeometry(0.13, 0.15, 0.12, 16));
-      const mat = keep(new THREE.MeshPhysicalMaterial({ roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 0.7 }));
-      const minis = new THREE.InstancedMesh(geo, mat, N);
-      minis.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      scene.add(minis);
-      const HOT = new THREE.Color(0xff3d7f);
-      const SKY = new THREE.Color(0x38e1ff);
-      const VOLT = new THREE.Color(0xc8f000);
-      const c = new THREE.Color();
-      const m4 = new THREE.Matrix4();
-      const q = new THREE.Quaternion();
-      const e = new THREE.Euler();
-      const p = new THREE.Vector3();
-      const sv = new THREE.Vector3();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      const hy = h * cur.horizon;
+      const cx = w * (0.5 - px * 0.06);
+      const focal = Math.min(w, h) * 0.9;
+      const floor = h - hy + 24; // screen height of the floor at depth 1
+      const step = w / COLS;
 
-      let narrow = false;
-      const resize = () => {
-        narrow = innerWidth < 760;
-        renderer.setSize(innerWidth, innerHeight, false);
-        camera.aspect = innerWidth / innerHeight;
-        camera.updateProjectionMatrix();
-      };
-      resize();
-      addEventListener('resize', resize);
-      let tpx = 0;
-      let tpy = 0;
-      let px = 0;
-      let py = 0;
-      const onMove = (ev: PointerEvent) => {
-        tpx = ev.clientX / innerWidth - 0.5;
-        tpy = ev.clientY / innerHeight - 0.5;
-      };
-      addEventListener('pointermove', onMove, { passive: true });
-
-      const cur = { x: lookRef.current.x, y: lookRef.current.y, size: 0, alpha: 0 };
-      let fold = 0;
-      let phase = 0;
-      let raf = 0;
-      let last = performance.now();
-      let skip = false;
-      const loop = (now: number) => {
-        raf = requestAnimationFrame(loop);
-        if (document.hidden) {
-          last = now;
-          return;
+      for (let r = 0; r < ROWS; r++) {
+        const u = (r + 1 - walk) / ROWS; // 0 at the horizon, 1 at the bottom edge
+        const fade = Math.min(1, u * 4) * Math.min(1, (1.08 - u) * 6);
+        const base = u > 0.5 ? HOT : SKY;
+        for (let c = 0; c < COLS; c++) {
+          const i = r * COLS + c;
+          const Z = 1 / Math.max(0.03, u + jitter[i * 2 + 1] * (0.6 / ROWS));
+          const sx = (c + 0.5 + jitter[i * 2] * 0.8) * step + (cx - w / 2) / Z;
+          const X = ((sx - cx) / focal) * Z; // where this fan stands, in the world
+          // The wave rolls across the stands; the ripple rings out from the middle.
+          const crest = Math.max(0, Math.sin(X * 0.55 - t * 2.4 + Z * 0.18)) ** 4;
+          let ring = 0;
+          if (ripple >= 0) {
+            const dist = Math.hypot(X, Z - 4);
+            ring = Math.max(0, 1 - Math.abs(dist - ripple * 14) / 1.6) * (1 - ripple / 3);
+          }
+          const lift = crest * 0.35 + ring * 0.25;
+          const sy = hy + ((1 - lift) / Z) * floor;
+          const flash = !reduced && (t + flashAt[i]) % 40 < 0.08 ? 1 : 0;
+          const glow = Math.min(1, 0.3 + crest * 0.85 + ring * 0.9 + flash);
+          const size = Math.max(1, (3.2 / Math.sqrt(Z)) * (1 + crest * 0.9 + ring)) * (coarse ? 1.3 : 1);
+          // Near stands glow hot, far ones cool to sky, the crest burns volt.
+          const hi = ring > crest ? HOT : VOLT;
+          const m = Math.max(crest, ring, flash);
+          ctx.globalAlpha = glow * fade;
+          ctx.fillStyle = `rgb(${(base[0] + (hi[0] - base[0]) * m) | 0},${(base[1] + (hi[1] - base[1]) * m) | 0},${(base[2] + (hi[2] - base[2]) * m) | 0})`;
+          ctx.fillRect(sx - size / 2, sy - size / 2, size, size);
         }
-        // Phones: 30 fps is plenty for a backdrop.
-        if (coarse && (skip = !skip)) return;
-        const dt = Math.min(0.05, (now - last) / 1000);
-        last = now;
-        const k = 1 - Math.pow(0.002, dt);
-        const look = lookRef.current;
-        cur.x += ((narrow ? 1.3 : look.x) - cur.x) * k;
-        cur.y += ((narrow ? -2.6 : look.y) - cur.y) * k;
-        cur.size += (look.size * (narrow ? 0.8 : 1) - cur.size) * k;
-        cur.alpha += ((narrow ? look.alpha * 0.6 : look.alpha) - cur.alpha) * k;
-        host.style.opacity = cur.alpha.toFixed(3);
-        px += (tpx - px) * k;
-        py += (tpy - py) * k;
-
-        // A page change folds the figure through the fourth axis once.
-        if (warp.kick > 0) {
-          fold = Math.max(fold, warp.kick);
-          warp.kick = 0;
-        }
-        fold *= Math.pow(0.18, dt);
-        const v = reduced ? 0 : warp.v;
-        phase += dt * (reduced ? 0.04 : 0.22 + Math.abs(v) * 2.2 + fold * 5);
-        const turn = phase + (reduced ? 0 : scrollY * 0.0012);
-
-        camera.position.set(px * 0.8, -py * 0.6, 14);
-        camera.lookAt(0, 0, 0);
-        camera.rotateZ(v * 0.04);
-        camera.fov = 34 + Math.abs(v) * 8 + fold * 6;
-        camera.updateProjectionMatrix();
-
-        const c1 = Math.cos(turn);
-        const s1 = Math.sin(turn);
-        const c2 = Math.cos(turn * 0.61 + 1);
-        const s2 = Math.sin(turn * 0.61 + 1);
-        const c3 = Math.cos(turn * 0.37);
-        const s3 = Math.sin(turn * 0.37);
-        const HS = 2.5 * cur.size * (1 + fold * 0.25);
-        for (let i = 0; i < N; i++) {
-          const a = ((i % COLS) / COLS) * Math.PI * 2;
-          const bRow = Math.floor(i / COLS) / ROWS;
-          const b = bRow * Math.PI * 2;
-          let X = Math.cos(a) * 0.7071;
-          let Y = Math.sin(a) * 0.7071;
-          let Z = Math.cos(b) * 0.7071;
-          let W = Math.sin(b) * 0.7071;
-          [X, W] = [X * c1 - W * s1, X * s1 + W * c1];
-          [Y, Z] = [Y * c2 - Z * s2, Y * s2 + Z * c2];
-          [Z, W] = [Z * c3 - W * s3, Z * s3 + W * c3];
-          const f = 1 / (1.6 - W);
-          p.set(cur.x + X * f * HS, cur.y + Y * f * HS, Z * f * HS);
-          e.set(a, b, turn);
-          q.setFromEuler(e);
-          const s = (0.55 + f * 0.55) * cur.size;
-          sv.set(s, s * (1 + Math.abs(v) * 1.4), s);
-          m4.compose(p, q, sv);
-          minis.setMatrixAt(i, m4);
-          const g = 0.5 + 0.5 * Math.sin(b + turn * 0.5);
-          if (g < 0.5) c.copy(HOT).lerp(SKY, g * 2);
-          else c.copy(SKY).lerp(VOLT, (g - 0.5) * 2);
-          minis.setColorAt(i, c);
-        }
-        minis.instanceMatrix.needsUpdate = true;
-        if (minis.instanceColor) minis.instanceColor.needsUpdate = true;
-        renderer.render(scene, camera);
-      };
-      raf = requestAnimationFrame(loop);
-
-      cleanup = () => {
-        cancelAnimationFrame(raf);
-        removeEventListener('resize', resize);
-        removeEventListener('pointermove', onMove);
-        bin.forEach((d) => d.dispose());
-        minis.dispose();
-        renderer.dispose();
-        renderer.domElement.remove();
-      };
-    })();
+      }
+      ctx.globalAlpha = 1;
+    };
+    raf = requestAnimationFrame(draw);
 
     return () => {
-      disposed = true;
-      cleanup();
+      cancelAnimationFrame(raf);
+      removeEventListener('resize', resize);
+      removeEventListener('pointermove', onMove);
     };
   }, [home]);
 
   if (home) return null;
-  return <div ref={ref} className="cp-backdrop" aria-hidden />;
+  return <canvas ref={ref} className="cp-backdrop" aria-hidden />;
 }
