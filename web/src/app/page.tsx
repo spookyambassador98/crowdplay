@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Scene } from '@/landing/Scene';
 import { Preloader } from '@/landing/Preloader';
 import { Hud } from '@/landing/Hud';
+import { AndroidCta } from '@/components/AndroidApp';
 import { Cursor } from '@/landing/Cursor';
 import { HoldToy } from '@/landing/HoldToy';
 import { Ring, ringCards } from '@/landing/Ring';
@@ -83,6 +84,7 @@ export default function Home() {
             <Link href="/host" data-magnetic data-cursor="Host" className="cpx-cta">
               Host a show
             </Link>
+            <AndroidCta />
           </div>
         </div>
         <p data-intro className="cpx-scrollcue mt-14 hidden font-mono text-[10px] tracking-[0.35em] text-paper/40 sm:block" aria-hidden>
@@ -200,6 +202,7 @@ export default function Home() {
           <Link href="/host" data-magnetic data-cursor="Host" className="cpx-cta">
             Host a room
           </Link>
+          <AndroidCta label="Android app" />
         </div>
         <p className="mt-8 max-w-lg font-mono text-[10px] leading-loose tracking-[0.25em] text-paper/45">
           DESIGNED AND BUILT BY RAUF PASHABAYLI, DIRECTING CLAUDE CODE. UNOFFICIAL CONCEPT.

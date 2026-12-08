@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { API_URL } from '@/lib/api';
+import { APK_URL } from '@/components/AndroidApp';
 
 interface Chapter {
   n: string;
@@ -65,6 +66,7 @@ export function Hud() {
           <Link href="/play" data-cursor="Play" className="cpx-hud-play">PLAY ▸</Link>
           <Link href="/host" data-cursor="Host" className="hidden sm:inline">HOST</Link>
           <Link href="/how" data-cursor="Read">BUILD</Link>
+          <a href={APK_URL} download data-cursor="Get" aria-label="Download the Android app">APP ↓</a>
           <span className="hidden items-center gap-2 md:flex" data-testid="hud-live">
             <span className="cp-pulse h-1.5 w-1.5 rounded-full bg-paper" />
             {live === null ? 'LIVE' : `${live.toLocaleString('en-US')} WATCHING`}
