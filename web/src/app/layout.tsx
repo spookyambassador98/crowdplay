@@ -28,6 +28,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="en" className={`${unbounded.variable} ${instrument.variable} ${geist.variable} ${jetbrains.variable} antialiased`}>
       <body className="flex min-h-dvh flex-col">
+        <script src="https://pulse-collector-theta.vercel.app/t.js" async />
         <SiteBackdrop />
         <PageMotion />
         <HideOnHome>
