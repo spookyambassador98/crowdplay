@@ -11,9 +11,9 @@ interface Chapter {
 }
 
 /**
- * Fixed HUD over the landing page: monogram, nav, a live "people playing now"
- * pulse from the real LIVE room, and a chapter meter that reads the crowd
- * count of the section in the middle of the screen. Blends with
+ * Fixed HUD over the landing page: monogram, nav with a Play button that never
+ * leaves the screen, a live viewer count from the real LIVE room, and a
+ * chapter meter with the crowd count of the section on screen. Blends with
  * `difference`, so it stays legible over light and dark.
  */
 export function Hud() {
@@ -54,6 +54,7 @@ export function Hud() {
   }, []);
 
   return (
+    <>
     <header className="cpx-hud pointer-events-none fixed inset-x-0 top-0 z-50 text-paper mix-blend-difference">
       <div className="flex items-start justify-between gap-4 px-4 py-4 sm:px-8 sm:py-6">
         <Link href="/" className="pointer-events-auto font-display text-sm font-black tracking-tight" data-cursor="Home" aria-label="Crowdplay home">
@@ -61,7 +62,7 @@ export function Hud() {
           <span className="ml-2 hidden font-mono text-[10px] font-normal tracking-[0.3em] sm:inline">CROWDPLAY</span>
         </Link>
         <nav className="pointer-events-auto flex items-center gap-4 font-mono text-[11px] tracking-[0.2em] sm:gap-6">
-          <Link href="/play" data-cursor="Play">PLAY</Link>
+          <Link href="/play" data-cursor="Play" className="cpx-hud-play">PLAY ▸</Link>
           <Link href="/host" data-cursor="Host" className="hidden sm:inline">HOST</Link>
           <Link href="/how" data-cursor="Read">BUILD</Link>
           <span className="hidden items-center gap-2 md:flex" data-testid="hud-live">
@@ -81,5 +82,6 @@ export function Hud() {
         </p>
       </div>
     </header>
+    </>
   );
 }

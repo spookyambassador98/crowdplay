@@ -3,11 +3,16 @@
 import { useEffect, useRef } from 'react';
 import { scene as state, type SceneValues } from './sceneState';
 
+const COLS = 40;
+const ROWS = 25;
+const N = COLS * ROWS; // 1,000 players
+
 /**
- * One fixed, full-screen WebGL canvas behind the whole landing page: a stadium
- * of points, one per seat. Everything it does is driven by `sceneState`:
- * born from a single point, half of it switching off at a time, leaning with
- * the crowd's vote, glowing while you hold, folding back into one point.
+ * One fixed WebGL canvas behind the landing page, holding one object: the
+ * Button. A glossy arcade button under a beam of light. The page writes
+ * targets in `sceneState`; this loop damps toward them. The button loads,
+ * gets pressed, splits into 1,000 small buttons that go dark by halves, leans
+ * with a vote, gathers back into one, and squashes while you hold.
  */
 export function Scene() {
   const ref = useRef<HTMLDivElement>(null);
@@ -18,139 +23,267 @@ export function Scene() {
     let cleanup = () => {};
 
     (async () => {
-      const THREE = await import('three');
+      const [THREE, { RoomEnvironment }] = await Promise.all([import('three'), import('three/examples/jsm/environments/RoomEnvironment.js')]);
       if (disposed) return;
       const coarse = matchMedia('(pointer: coarse)').matches;
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const count = coarse ? 9_000 : 22_000;
+      const nav = navigator as Navigator & { deviceMemory?: number };
+      const lite = coarse && ((nav.deviceMemory ?? 4) < 4 || (navigator.hardwareConcurrency ?? 8) <= 4);
 
       let renderer: InstanceType<typeof THREE.WebGLRenderer>;
       try {
-        renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
       } catch {
         host.dataset.fallback = '1';
         state.ready = true;
         window.dispatchEvent(new Event('cp:scene'));
         return;
       }
-      renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.6 : 2));
+      renderer.setPixelRatio(lite ? 1 : Math.min(devicePixelRatio, coarse ? 1.6 : 2));
+      renderer.toneMapping = THREE.NeutralToneMapping;
+      renderer.toneMappingExposure = 1;
       host.appendChild(renderer.domElement);
       renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
 
       const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 200);
-      const center = new THREE.Vector3(0, 4.6, -20);
+      const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 200);
+      const bin: { dispose(): void }[] = [];
+      const keep = <T extends { dispose(): void }>(x: T) => (bin.push(x), x);
 
-      const pos = new Float32Array(count * 3);
-      const seed = new Float32Array(count);
-      const angle = new Float32Array(count);
-      const tiers = 52;
-      for (let i = 0; i < count; i++) {
-        const t = Math.floor(Math.random() ** 0.8 * tiers);
-        const a = (Math.random() - 0.5) * Math.PI * 1.3;
-        const r = 9 + t * 0.6 + Math.random() * 0.25;
-        pos[i * 3] = Math.sin(a) * r * 1.35;
-        pos[i * 3 + 1] = t * 0.33 + Math.random() * 0.12;
-        pos[i * 3 + 2] = -Math.cos(a) * r;
-        seed[i] = Math.random();
-        angle[i] = a;
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
-      geo.setAttribute('aAngle', new THREE.BufferAttribute(angle, 1));
+      const pmrem = keep(new THREE.PMREMGenerator(renderer));
+      const room = new RoomEnvironment();
+      scene.environment = keep(pmrem.fromScene(room, 0.04).texture);
+      scene.environmentIntensity = 0.55;
 
-      const uniforms = {
-        uTime: { value: 0 },
-        uBirth: { value: 0 },
-        uLit: { value: 1 },
-        uTwist: { value: 0 },
-        uPulse: { value: 0 },
-        uCollapse: { value: 0 },
-        uHue: { value: 0 },
-        uPointer: { value: 0 },
-        uRipple: { value: 0 },
-        uCenter: { value: center },
-        uScale: { value: renderer.getPixelRatio() },
+      // ── Light ─────────────────────────────────────────
+      scene.add(new THREE.AmbientLight(0xffffff, 0.15));
+      const key = new THREE.SpotLight(0xfff4e0, 220, 40, 0.42, 0.6, 1.6);
+      key.position.set(-7, 11, 5);
+      scene.add(key, key.target);
+      const rimPink = new THREE.PointLight(0xff3d7f, 16, 14, 1.6);
+      rimPink.position.set(4, 2.5, -4);
+      const rimSky = new THREE.PointLight(0x38e1ff, 12, 14, 1.6);
+      rimSky.position.set(-5, 1.5, -3);
+      scene.add(rimPink, rimSky);
+
+      const soft = (stops: [number, string][], w = 256, h = 256, radial = true) => {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const g = c.getContext('2d')!;
+        const grd = radial ? g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2) : g.createLinearGradient(0, 0, w, 0);
+        stops.forEach(([o, col]) => grd.addColorStop(o, col));
+        g.fillStyle = grd;
+        g.fillRect(0, 0, w, h);
+        if (!radial) {
+          // soften the beam's long edges
+          const v = g.createLinearGradient(0, 0, 0, h);
+          v.addColorStop(0, 'rgba(0,0,0,1)');
+          v.addColorStop(0.5, 'rgba(0,0,0,0)');
+          v.addColorStop(1, 'rgba(0,0,0,1)');
+          g.globalCompositeOperation = 'destination-out';
+          g.fillStyle = v;
+          g.fillRect(0, 0, w, h);
+        }
+        return keep(new THREE.CanvasTexture(c));
       };
-      const mat = new THREE.ShaderMaterial({
-        uniforms,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        vertexShader: /* glsl */ `
-          attribute float aSeed;
-          attribute float aAngle;
-          uniform float uTime, uBirth, uLit, uTwist, uPulse, uCollapse, uHue, uPointer, uRipple, uScale;
-          uniform vec3 uCenter;
-          varying vec3 vColor;
-          varying float vAlpha;
-          void main() {
-            vec3 p = position;
-            // Stadium wave; it runs the way the crowd leans.
-            float dir = 1.0 + uTwist * 2.0;
-            float wave = smoothstep(0.35, 0.0, abs(sin(aAngle * 1.6 - uTime * 0.9 * dir)));
-            float ripple = uRipple * smoothstep(0.5, 0.0, abs(aAngle - uPointer)) * (0.6 + 0.4 * sin(uTime * 8.0 + aSeed * 6.0));
-            p.y += wave * 0.35 + ripple * 0.45 + uPulse * 0.25 * sin(uTime * 6.0 + aSeed * 20.0);
-            // The vote: the whole bowl shears toward the winning side.
-            p.x += uTwist * (p.y * 0.55 + 1.5);
-            // Born from one point: each seat flies out from the centre at its own moment.
-            float b = smoothstep(aSeed * 0.6, aSeed * 0.6 + 0.4, uBirth);
-            p = mix(uCenter, p, b);
-            // Finale: everything folds back into one point.
-            float c = smoothstep(aSeed * 0.5, aSeed * 0.5 + 0.5, uCollapse);
-            p = mix(p, uCenter + vec3(0.0, 0.0, 0.0), c);
+      const glowTex = soft([
+        [0, 'rgba(255,255,255,1)'],
+        [0.3, 'rgba(255,255,255,0.35)'],
+        [1, 'rgba(255,255,255,0)'],
+      ]);
 
-            float on = step(aSeed, uLit);
-            float flicker = 0.75 + 0.25 * sin(uTime * (1.5 + aSeed * 3.0) + aSeed * 40.0);
-            vec3 volt = vec3(0.84, 1.0, 0.23);
-            vec3 sky = vec3(0.22, 0.88, 1.0);
-            vec3 hot = vec3(1.0, 0.24, 0.5);
-            vec3 col = mix(sky, hot, step(0.66, fract(aSeed * 7.31)));
-            col = mix(col, volt, clamp(max(max(wave, ripple), uHue * step(0.5, fract(aSeed * 3.7))), 0.0, 1.0));
-            col = mix(col, vec3(1.0, 0.96, 0.85), uPulse * 0.6);
-            vColor = mix(hot * 0.6, col, on);
-            vAlpha = (0.05 + on * (0.55 * flicker + wave * 0.45 + ripple + uPulse * 0.5)) * b * (1.0 - c * 0.35);
-            vec4 mv = modelViewMatrix * vec4(p, 1.0);
-            gl_PointSize = (1.3 + on * (1.8 + wave * 2.0 + ripple * 2.5 + uPulse * 2.0) + c * 3.0) * uScale * (22.0 / -mv.z);
-            gl_Position = projectionMatrix * mv;
-          }
-        `,
-        fragmentShader: /* glsl */ `
-          varying vec3 vColor;
-          varying float vAlpha;
-          void main() {
-            float d = length(gl_PointCoord - 0.5);
-            float a = smoothstep(0.5, 0.0, d);
-            gl_FragColor = vec4(vColor, a * vAlpha);
-          }
-        `,
-      });
-      scene.add(new THREE.Points(geo, mat));
+      // ── Floor ─────────────────────────────────────────
+      // A dark stage floor that fades out at the edges: no horizon line.
+      const floorFade = soft([
+        [0, 'rgba(255,255,255,1)'],
+        [0.45, 'rgba(255,255,255,0.6)'],
+        [1, 'rgba(255,255,255,0)'],
+      ]);
+      const floor = new THREE.Mesh(
+        keep(new THREE.CircleGeometry(16, 96)),
+        keep(new THREE.MeshStandardMaterial({ color: 0x08080c, roughness: 0.6, metalness: 0.4, envMapIntensity: 0.12, alphaMap: floorFade, transparent: true })),
+      );
+      floor.rotation.x = -Math.PI / 2;
+      scene.add(floor);
 
+      // ── The Button ────────────────────────────────────
+      const button = new THREE.Group();
+      scene.add(button);
+      const housing = new THREE.Mesh(
+        keep(new THREE.CylinderGeometry(2.35, 2.55, 0.62, 96)),
+        keep(new THREE.MeshPhysicalMaterial({ color: 0x15151b, metalness: 0.85, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2 })),
+      );
+      housing.position.y = 0.31;
+      const chrome = new THREE.Mesh(
+        keep(new THREE.TorusGeometry(2.08, 0.07, 24, 160)),
+        keep(new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 1, roughness: 0.12 })),
+      );
+      chrome.rotation.x = Math.PI / 2;
+      chrome.position.y = 0.63;
+      const capGeo = (() => {
+        const r = 1.85;
+        const h = 0.95;
+        const f = 0.32;
+        const pts = [new THREE.Vector2(0.001, 0), new THREE.Vector2(r, 0), new THREE.Vector2(r, h - f)];
+        for (let i = 1; i <= 12; i++) {
+          const a = (i / 12) * (Math.PI / 2);
+          pts.push(new THREE.Vector2(r - f + Math.cos(a) * f, h - f + Math.sin(a) * f));
+        }
+        // a slight dome on top
+        for (let i = 1; i <= 10; i++) {
+          const x = (r - f) * (1 - i / 10);
+          pts.push(new THREE.Vector2(Math.max(0.001, x), h + 0.06 * Math.sin((i / 10) * (Math.PI / 2))));
+        }
+        return keep(new THREE.LatheGeometry(pts, 96));
+      })();
+      const capMat = keep(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xc8f000,
+          emissive: 0x9ccc00,
+          emissiveIntensity: 0.35,
+          roughness: 0.16,
+          metalness: 0,
+          clearcoat: 1,
+          clearcoatRoughness: 0.04,
+          sheen: 0,
+          sheenColor: new THREE.Color(0xffffff),
+          side: THREE.DoubleSide,
+        }),
+      );
+      const cap = new THREE.Mesh(capGeo, capMat);
+      cap.position.y = 0.5;
+      button.add(housing, chrome, cap);
+
+      // Loading ring: a tube round the button, drawn as far as `load`.
+      const ringSegs = 240;
+      const ringGeo = keep(
+        new THREE.TubeGeometry(
+          new THREE.CatmullRomCurve3(
+            Array.from({ length: 129 }, (_, i) => {
+              const a = -Math.PI / 2 + (i / 128) * Math.PI * 2;
+              return new THREE.Vector3(Math.cos(a) * 2.95, 0.05, Math.sin(a) * 2.95);
+            }),
+          ),
+          ringSegs,
+          0.035,
+          8,
+          false,
+        ),
+      );
+      const ringMat = keep(new THREE.MeshBasicMaterial({ color: 0xd7ff3a, toneMapped: false, transparent: true }));
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      button.add(ring);
+      const ringBase = new THREE.Mesh(
+        keep(new THREE.TorusGeometry(2.95, 0.012, 6, 200)),
+        keep(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12 })),
+      );
+      ringBase.rotation.x = Math.PI / 2;
+      ringBase.position.y = 0.05;
+      button.add(ringBase);
+
+      const pool = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: glowTex, color: 0xd7ff3a, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false })));
+      pool.scale.set(11, 5, 1);
+      pool.position.y = 0.2;
+      button.add(pool);
+
+      // Shockwave from the press.
+      const shockMat = keep(new THREE.MeshBasicMaterial({ color: 0xd7ff3a, transparent: true, opacity: 0, toneMapped: false, side: THREE.DoubleSide, depthWrite: false }));
+      const shock = new THREE.Mesh(keep(new THREE.RingGeometry(0.97, 1, 128)), shockMat);
+      shock.rotation.x = -Math.PI / 2;
+      shock.position.y = 0.02;
+      scene.add(shock);
+      let shockSeen = state.shock;
+      let shockT = 9;
+
+      // ── The beam: one cone of light from above onto the button ──
+      const beamAlpha = (() => {
+        const c = document.createElement('canvas');
+        c.width = 4;
+        c.height = 256;
+        const g = c.getContext('2d')!;
+        const grd = g.createLinearGradient(0, 0, 0, 256);
+        grd.addColorStop(0, '#000');
+        grd.addColorStop(0.15, '#fff');
+        grd.addColorStop(0.7, '#555');
+        grd.addColorStop(1, '#000');
+        g.fillStyle = grd;
+        g.fillRect(0, 0, 4, 256);
+        return keep(new THREE.CanvasTexture(c));
+      })();
+      const BEAM_LEN = 18;
+      const beamGeo = keep(new THREE.CylinderGeometry(3.1, 0.25, BEAM_LEN, 64, 1, true));
+      const beamMat = keep(
+        new THREE.MeshBasicMaterial({ color: 0xfff6e0, alphaMap: beamAlpha, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+      );
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      scene.add(beam);
+      const beamDir = new THREE.Vector3(-0.45, 1, 0.12).normalize();
+      const UP = new THREE.Vector3(0, 1, 0);
+
+      // ── 1,000 small buttons ───────────────────────────
+      const miniGeo = keep(new THREE.CylinderGeometry(0.13, 0.15, 0.12, 20));
+      miniGeo.translate(0, 0.06, 0);
+      const miniMat = keep(new THREE.MeshPhysicalMaterial({ roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08, metalness: 0, envMapIntensity: 0.6 }));
+      const minis = new THREE.InstancedMesh(miniGeo, miniMat, N);
+      minis.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      scene.add(minis);
+      const grid = new Float32Array(N * 2);
+      const seed = new Float32Array(N);
+      const rank = new Float32Array(N);
+      const order = Array.from({ length: N }, (_, i) => i).sort(() => Math.random() - 0.5);
+      const SP = 0.36;
+      for (let i = 0; i < N; i++) {
+        const c = i % COLS;
+        const r = Math.floor(i / COLS);
+        grid[i * 2] = (c - (COLS - 1) / 2) * SP;
+        grid[i * 2 + 1] = (r - (ROWS - 1) / 2) * SP;
+        seed[i] = Math.random();
+        rank[i] = (order[i] + 0.5) / N;
+      }
+      const VOLT = new THREE.Color(0xc8f000);
+      const DARK = new THREE.Color(0x1c1c24);
+      const SKY = new THREE.Color(0x38e1ff);
+      const HOT = new THREE.Color(0xff3d7f);
+      const tmpC = new THREE.Color();
+      const m4 = new THREE.Matrix4();
+      const q = new THREE.Quaternion();
+      const pv = new THREE.Vector3();
+      const sv = new THREE.Vector3();
+      const euler = new THREE.Euler();
+
+      // ── Frame ─────────────────────────────────────────
+      let narrow = false;
       const resize = () => {
         const w = innerWidth;
         const h = innerHeight;
+        narrow = w < 760;
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
-        camera.fov = w < 640 ? 72 : 55;
+        camera.fov = narrow ? 44 : 34;
         camera.updateProjectionMatrix();
       };
       resize();
       addEventListener('resize', resize);
-
-      let pointerTarget = 0;
-      let rippleTarget = 0;
+      let px = 0;
+      let py = 0;
+      let tpx = 0;
+      let tpy = 0;
       const onMove = (e: PointerEvent) => {
-        pointerTarget = (e.clientX / innerWidth - 0.5) * Math.PI * 1.15;
-        rippleTarget = 1;
+        tpx = e.clientX / innerWidth - 0.5;
+        tpy = e.clientY / innerHeight - 0.5;
       };
       addEventListener('pointermove', onMove, { passive: true });
-      addEventListener('pointerdown', onMove, { passive: true });
 
+      const smooth = (a: number, b: number, x: number) => {
+        const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+        return t * t * (3 - 2 * t);
+      };
       const keys = Object.keys(state.current) as (keyof SceneValues)[];
+      const rate: Partial<Record<keyof SceneValues, number>> = { press: 3, pulse: 2.2, split: 0.8 };
       let raf = 0;
       let last = performance.now();
+      let time = 0;
       const loop = (now: number) => {
         raf = requestAnimationFrame(loop);
         if (document.hidden) {
@@ -159,23 +292,91 @@ export function Scene() {
         }
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
+        time += dt * (reduced ? 0.2 : 1);
         const k = 1 - Math.pow(0.0015, dt);
-        for (const key of keys) state.current[key] += (state.target[key] - state.current[key]) * k * (key === 'birth' ? 0.45 : 1);
+        for (const key of keys) state.current[key] += (state.target[key] - state.current[key]) * Math.min(1, k * (rate[key] ?? 1));
         const s = state.current;
-        uniforms.uTime.value += dt * (reduced ? 0.25 : 1);
-        uniforms.uBirth.value = s.birth;
-        uniforms.uLit.value = s.lit;
-        uniforms.uTwist.value = s.twist;
-        uniforms.uPulse.value = s.pulse;
-        uniforms.uCollapse.value = s.collapse;
-        uniforms.uHue.value = s.hue;
-        uniforms.uPointer.value += (pointerTarget - uniforms.uPointer.value) * k;
-        uniforms.uRipple.value += (rippleTarget - uniforms.uRipple.value) * k;
-        rippleTarget *= 0.96;
-        // Camera: a slow drift, pulled closer by dolly, tipped toward the point in the finale.
-        const z = 0.6 + (1 - s.dolly) * -6 + s.collapse * -9;
-        camera.position.set(Math.sin(uniforms.uTime.value * 0.07) * 0.6, 2.2 + s.collapse * 1.8, z);
-        camera.lookAt(0, 4.5, -20);
+
+        // Camera: a slow breath plus pointer parallax.
+        px += (tpx - px) * k;
+        py += (tpy - py) * k;
+        const camZ = narrow ? 17 : 13;
+        camera.position.set(px * 1.2 + Math.sin(time * 0.2) * 0.3, (narrow ? 5 : 3.7) - py * 0.8, camZ);
+        camera.lookAt(0, narrow ? 1.4 : 0.6, 0);
+
+        // Where the button lives in the frame.
+        const bx = narrow ? 0 : s.x * 3.6;
+        const bz = narrow ? -0.5 : 0;
+        const gather = 1 - smooth(0, 0.55, s.split);
+        const size = s.zoom * (narrow ? 0.85 : 1) * (0.0001 + gather);
+        button.position.set(bx, narrow ? 1.2 * s.zoom - 0.6 : 0, bz);
+        button.scale.setScalar(size);
+        button.rotation.set(-py * 0.12, px * 0.25 + Math.sin(time * 0.35) * 0.08, px * -0.05);
+        button.visible = gather > 0.01;
+        cap.position.y = 0.5 - s.press * 0.42 - s.pulse * 0.36;
+        cap.scale.y = 1 - s.pulse * 0.12;
+        capMat.emissiveIntensity = 0.3 + s.glow * 0.6 + s.pulse * 0.9 + s.press * 0.8;
+        ring.geometry.setDrawRange(0, Math.floor(Math.min(1, s.load) * ringSegs) * 8 * 6);
+        ringMat.opacity = 1 - smooth(0.9, 1, s.press + (s.load >= 0.999 ? 0.2 : 0)) * 0.6;
+        (pool.material as InstanceType<typeof THREE.SpriteMaterial>).opacity = 0.25 + s.glow * 0.3 + s.pulse * 0.5 + s.press * 0.5;
+        key.target.position.set(bx, 0, bz);
+        key.intensity = 200 + s.pulse * 160;
+
+        // Beam lands on the button.
+        beam.quaternion.setFromUnitVectors(UP, beamDir);
+        beam.position.set(bx, 0, bz).addScaledVector(beamDir, BEAM_LEN / 2);
+        beam.scale.set(s.zoom * (narrow ? 0.85 : 1), 1, s.zoom * (narrow ? 0.85 : 1));
+        beamMat.opacity = (0.09 + s.glow * 0.08 + s.pulse * 0.08) * Math.max(0.3, gather);
+
+        // Shockwave.
+        if (state.shock !== shockSeen) {
+          shockSeen = state.shock;
+          shockT = 0;
+        }
+        shockT += dt;
+        const st = Math.min(1, shockT / 1.4);
+        shock.position.set(bx, 0.03, bz);
+        shock.scale.setScalar(3 + st * 24);
+        shockMat.opacity = shockT < 1.4 ? (1 - st) ** 2 : 0;
+
+        // The field of 1,000.
+        const field = s.split > 0.002;
+        minis.visible = field;
+        if (field) {
+          const lean = s.twist * 0.32;
+          const cosL = Math.cos(lean);
+          const sinL = Math.sin(lean);
+          const gx = narrow ? 0 : 1.2;
+          for (let i = 0; i < N; i++) {
+            const t = smooth(seed[i] * 0.45, seed[i] * 0.45 + 0.55, s.split);
+            let x = grid[i * 2];
+            let z = grid[i * 2 + 1];
+            // lean toward the vote
+            [x, z] = [x * cosL - z * sinL, x * sinL + z * cosL];
+            x += gx;
+            const on = rank[i] < s.lit;
+            const wave = s.vote * Math.max(0, Math.sin(x * 0.9 - time * 3 * (s.twist >= 0 ? 1 : -1))) * 0.25;
+            const px3 = bx + (x - bx) * t;
+            const pz3 = bz + (z - bz) * t;
+            const py3 = Math.sin(t * Math.PI) * 2.2 + (on ? wave + 0.02 : -0.05);
+            pv.set(px3, py3, pz3);
+            euler.set(0, 0, 0);
+            q.setFromEuler(euler);
+            const sc = t * (on ? 1 : 0.92);
+            sv.set(sc, on ? sc : sc * 0.5, sc);
+            m4.compose(pv, q, sv);
+            minis.setMatrixAt(i, m4);
+            if (!on) tmpC.copy(DARK);
+            else if (s.vote > 0.01) {
+              const side = x - gx < -1.5 ? HOT : x - gx > 1.5 ? VOLT : SKY;
+              tmpC.copy(VOLT).lerp(side, s.vote);
+            } else tmpC.copy(VOLT);
+            minis.setColorAt(i, tmpC);
+          }
+          minis.instanceMatrix.needsUpdate = true;
+          if (minis.instanceColor) minis.instanceColor.needsUpdate = true;
+        }
+
         renderer.render(scene, camera);
       };
       raf = requestAnimationFrame(loop);
@@ -186,9 +387,8 @@ export function Scene() {
         cancelAnimationFrame(raf);
         removeEventListener('resize', resize);
         removeEventListener('pointermove', onMove);
-        removeEventListener('pointerdown', onMove);
-        geo.dispose();
-        mat.dispose();
+        bin.forEach((d) => d.dispose());
+        minis.dispose();
         renderer.dispose();
         renderer.domElement.remove();
       };
@@ -204,7 +404,7 @@ export function Scene() {
     <div
       ref={ref}
       aria-hidden
-      className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(120%_70%_at_50%_100%,#1b1f0a_0%,transparent_60%),radial-gradient(80%_60%_at_80%_10%,#2a0f1d_0%,transparent_60%)]"
+      className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(90%_70%_at_70%_40%,#1a1d10_0%,transparent_60%),radial-gradient(60%_50%_at_15%_10%,#1c1025_0%,transparent_60%)]"
     />
   );
 }

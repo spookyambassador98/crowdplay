@@ -30,8 +30,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           <Nav />
         </HideOnHome>
         <main className="flex-1">{children}</main>
-        <Footer />
-        <div className="cp-grain" aria-hidden />
+        <HideOnHome>
+          <Footer />
+        </HideOnHome>
       </body>
     </html>
   );

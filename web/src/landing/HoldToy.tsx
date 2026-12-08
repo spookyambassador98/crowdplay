@@ -23,7 +23,7 @@ export function HoldToy() {
       const t = performance.now() - startRef.current;
       setMs(t);
       setBait(t > 4_000 && t < 6_500);
-      setTarget({ pulse: Math.min(1, 0.35 + t / 12_000) });
+      setTarget({ pulse: Math.min(1, 0.6 + t / 20_000) });
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);

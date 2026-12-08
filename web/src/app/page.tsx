@@ -59,20 +59,20 @@ export default function Home() {
       <div className="cpx-vignette" aria-hidden />
 
       {/* 00 · The crowd */}
-      <section data-chapter="00" data-name="THE CROWD" data-count="1,000,000" className="relative flex min-h-[100svh] flex-col justify-end px-4 pb-24 pt-28 sm:px-8 sm:pb-24">
-        <p className="cpx-rise font-mono text-[11px] tracking-[0.35em] text-paper/60">REALTIME LIVE SHOWS · UNOFFICIAL CONCEPT</p>
-        <h1 className="mt-5 font-display text-[16.5vw] font-black leading-[0.84] tracking-[-0.03em] sm:text-[11vw]">
+      <section id="cp-hero" data-chapter="00" data-name="THE CROWD" data-count="1,000,000" className="relative flex min-h-[100svh] flex-col justify-end px-4 pb-24 pt-28 sm:px-8 sm:pb-24">
+        <p data-intro className="font-mono text-[11px] tracking-[0.35em] text-paper/60">REALTIME LIVE SHOWS · UNOFFICIAL CONCEPT</p>
+        <h1 data-intro className="mt-5 max-w-[62vw] font-display text-[16.5vw] font-black leading-[0.84] tracking-[-0.03em] max-sm:max-w-none sm:text-[8.2vw]">
           <SplitHeadline text="ONE HOST." delay={150} />
           <br />
           <SplitHeadline text="A MILLION" delay={480} />
-          <br className="sm:hidden" />
-          <span className="inline-block overflow-hidden pb-[0.1em] align-bottom sm:ml-[0.25em]">
+          <br />
+          <span className="inline-block overflow-hidden pb-[0.1em] align-bottom">
             <span className="cp-char inline-block font-serif font-normal italic tracking-normal cp-iris" style={{ animationDelay: '820ms' }}>
               thumbs.
             </span>
           </span>
         </h1>
-        <div className="cpx-rise mt-10 flex flex-wrap items-end justify-between gap-6 sm:mt-12">
+        <div data-intro className="mt-10 flex flex-wrap items-end justify-between gap-6 sm:mt-12">
           <p className="max-w-sm text-balance text-base leading-relaxed text-paper/70 sm:text-lg">
             Everyone plays the same second. Three live shows built for a crowd the size of a city.
           </p>
@@ -85,13 +85,13 @@ export default function Home() {
             </Link>
           </div>
         </div>
-        <p className="cpx-rise cpx-scrollcue mt-14 hidden font-mono text-[10px] tracking-[0.35em] text-paper/40 sm:block" aria-hidden>
+        <p data-intro className="cpx-scrollcue mt-14 hidden font-mono text-[10px] tracking-[0.35em] text-paper/40 sm:block" aria-hidden>
           SCROLL
         </p>
       </section>
 
       <section data-chapter="00" data-name="THE CROWD" data-count="1,000,000" className="mx-auto max-w-6xl px-4 py-[24vh] sm:px-8">
-        <Ignite text="Every point of light is a seat. Every seat is a person with a thumb on the screen, playing the same second as you." />
+        <Ignite text="Every show starts the same way: one button, and everyone pressing it in the same second." />
       </section>
 
       {/* 01 · Last One Standing (pinned, scrubbed) */}
@@ -182,17 +182,18 @@ export default function Home() {
         <script
           type="application/json"
           id="cp-ring-data"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(cards.map((c) => ({ v: c.v, detail: c.detail }))) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(cards.map((c) => ({ v: c.v, l: c.l, detail: c.detail }))) }}
         />
       </section>
 
       {/* 05 · You */}
-      <section id="cp-finale" data-chapter="05" data-name="AND THEN, YOU" data-count="1" className="relative flex min-h-[110svh] flex-col items-center justify-center px-4 pb-24 text-center sm:px-8">
+      <section id="cp-finale" data-chapter="05" data-name="AND THEN, YOU" data-count="1" className="relative flex min-h-[100svh] flex-col items-center px-4 pb-24 pt-20 text-center sm:px-8 sm:pb-12 sm:pt-16">
         <Kicker n="05">AND THEN THERE IS ONE</Kicker>
-        <h2 className="mt-6 font-display text-[22vw] font-black leading-[0.82] tracking-[-0.04em] sm:text-[13vw]">
+        <h2 className="mt-4 font-display text-[22vw] font-black leading-[0.82] tracking-[-0.04em] sm:text-[10vw]">
           Your <span className="font-serif font-normal italic tracking-normal cp-iris">turn.</span>
         </h2>
-        <div className="mt-12 flex flex-wrap justify-center gap-3">
+        <div aria-hidden className="min-h-[24vh] flex-1 sm:min-h-[30vh]" />
+        <div className="flex flex-wrap justify-center gap-3">
           <Link href="/play" data-magnetic data-cursor="Play" className="cpx-cta cpx-cta-solid">
             Play now, no sign-up
           </Link>
@@ -200,7 +201,7 @@ export default function Home() {
             Host a room
           </Link>
         </div>
-        <p className="mt-16 max-w-lg font-mono text-[10px] leading-loose tracking-[0.25em] text-paper/45">
+        <p className="mt-8 max-w-lg font-mono text-[10px] leading-loose tracking-[0.25em] text-paper/45">
           DESIGNED AND BUILT BY RAUF PASHABAYLI, DIRECTING CLAUDE CODE. UNOFFICIAL CONCEPT.
           <br />
           <a href="https://github.com/spookyambassador98/crowdplay" className="underline underline-offset-4 hover:text-paper" data-cursor="Code">

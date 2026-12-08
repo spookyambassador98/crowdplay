@@ -40,27 +40,6 @@ body {
   color: transparent;
 }
 
-/* Film grain over everything, cheap: one tiny SVG noise tile. */
-.cp-grain {
-  pointer-events: none;
-  position: fixed;
-  inset: -50%;
-  z-index: 60;
-  opacity: 0.06;
-  /* Pre-rendered noise tile: an SVG feTurbulence filter here cost ~0.5 s of main-thread raster on mobile. */
-  background-image: url('/grain.png');
-  will-change: transform;
-  animation: cp-grain 1.2s steps(6) infinite;
-}
-
-@keyframes cp-grain {
-  0% { transform: translate(0, 0); }
-  20% { transform: translate(-3%, 2%); }
-  40% { transform: translate(2%, -4%); }
-  60% { transform: translate(-4%, -2%); }
-  80% { transform: translate(3%, 3%); }
-  100% { transform: translate(0, 0); }
-}
 
 @keyframes cp-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
@@ -93,7 +72,7 @@ body {
 .cp-float { animation: cp-float 1.1s ease-out forwards; }
 
 @media (prefers-reduced-motion: reduce) {
-  .cp-grain, .cp-pulse, .cp-pop, .cp-rise, .cp-float { animation: none !important; }
+  .cp-pulse, .cp-pop, .cp-rise, .cp-float { animation: none !important; }
 }
 
 /* Hero headline: chars flip up from below, staggered by inline delay. */
@@ -169,11 +148,7 @@ html:not(.cpx-ready) .cpx-landing .cpx-rise { animation-play-state: paused; }
 .cpx-loader-exit .cpx-shutter-bottom { transform: translateY(101%); }
 .cpx-loader-inner { position: relative; display: flex; flex-direction: column; align-items: center; gap: 28px; transition: opacity 0.35s ease, transform 0.6s cubic-bezier(0.76, 0, 0.24, 1); }
 .cpx-loader-exit .cpx-loader-inner { opacity: 0; transform: scale(0.92); }
-.cpx-loader-grid { display: grid; gap: 4px; width: 88px; height: 88px; }
 
-.cpx-loader-grid { place-items: center; }
-.cpx-loader-grid span { width: 100%; max-width: 30px; aspect-ratio: 1; border-radius: 999px; background: var(--color-volt); box-shadow: 0 0 10px rgba(215, 255, 58, 0.6); animation: cpx-dot-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
-@keyframes cpx-dot-in { from { transform: scale(0); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .cpx-loader-count { font-size: clamp(44px, 9vw, 120px); font-weight: 900; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
 .cpx-loader-meta { display: flex; gap: 40px; font-size: 10px; letter-spacing: 0.35em; color: rgba(244, 241, 234, 0.55); }
 
@@ -268,9 +243,102 @@ html.cpx-cursor-on, html.cpx-cursor-on a, html.cpx-cursor-on button { cursor: no
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cpx-rise, .cpx-scrollcue::after, .cpx-bigbutton::before, .cpx-loader-grid span { animation: none !important; }
-  .cpx-stage { position: relative; inset: auto; perspective: none; margin-top: 2rem; }
+  .cpx-rise, .cpx-scrollcue::after, .cpx-bigbutton::before,   .cpx-stage { position: relative; inset: auto; perspective: none; margin-top: 2rem; }
   .cpx-orbit { width: 100%; height: auto; margin: 0; transform: none !important; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
   .cpx-card { position: relative; inset: auto; min-height: 170px; transform: none !important; }
   #cp-ring { height: auto; min-height: 100svh; }
 }
+
+/* ── Broadcast: stand-by lamps, hard cuts, camera plate ── */
+.cpx-banks { display: grid; grid-template-columns: repeat(4, auto); gap: clamp(10px, 2.4vw, 28px); }
+.cpx-bank {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(4px, 0.7vw, 8px); padding: clamp(8px, 1.2vw, 14px);
+  border-radius: 10px; border: 1px solid rgba(244, 241, 234, 0.12); background: linear-gradient(#111117, #0a0a0e);
+}
+.cpx-bank span {
+  width: clamp(12px, 2.2vw, 26px); aspect-ratio: 1; border-radius: 999px;
+  background: radial-gradient(circle at 40% 35%, #2a2a33, #15151b); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  transition: background 0.15s, box-shadow 0.3s;
+}
+.cpx-bank span.cpx-lamp-on {
+  background: radial-gradient(circle at 40% 35%, #fff, #fff4cf 45%, #ffcf6b);
+  box-shadow: 0 0 14px 3px rgba(255, 236, 180, 0.75), 0 0 40px 6px rgba(255, 220, 140, 0.25);
+  animation: cpx-strike 0.35s steps(2) 1;
+}
+@keyframes cpx-strike { 0% { opacity: 0.2; } 50% { opacity: 1; } 75% { opacity: 0.4; } 100% { opacity: 1; } }
+.cpx-loader-inner { gap: clamp(26px, 5vh, 48px); }
+.cpx-loader-title { font-size: clamp(40px, 9vw, 128px); font-weight: 900; letter-spacing: -0.03em; line-height: 0.9; }
+.cpx-loader-meta { flex-wrap: wrap; justify-content: center; gap: 10px 36px; }
+.cpx-rec { display: inline-block; width: 7px; height: 7px; border-radius: 999px; background: #ff3d7f; margin-right: 6px; vertical-align: 1px; animation: cp-pulse 1s steps(2) infinite; }
+
+.cpx-cut { position: fixed; inset: 0; z-index: 75; pointer-events: none; background: #f4f1ea; animation: cpx-cut 0.5s ease-out forwards; }
+@keyframes cpx-cut { 0% { opacity: 0.55; } 12% { opacity: 0.15; } 20% { opacity: 0.35; } 100% { opacity: 0; } }
+.cpx-plate { display: inline-flex; align-items: center; padding: 4px 8px; border: 1px solid currentColor; animation: cpx-plate 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes cpx-plate { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.cpx-hud-play { padding: 7px 14px; border: 1px solid currentColor; border-radius: 999px; }
+
+/* Text stays readable over the live arena. */
+.cpx-landing section :is(h1, h2, p) { text-shadow: 0 2px 24px rgba(7, 7, 10, 0.85), 0 0 2px rgba(7, 7, 10, 0.6); }
+.cpx-landing .cp-iris { text-shadow: none; filter: drop-shadow(0 2px 18px rgba(7, 7, 10, 0.8)); }
+
+/* ── The Button: loader, hold control ── */
+.cpx-loader::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(60% 60% at 50% 55%, transparent 0%, rgba(7, 7, 10, 0.55) 100%);
+  transition: opacity 0.9s ease 0.2s;
+}
+.cpx-loader-exit::before { opacity: 0; }
+.cpx-loader-count { transition: opacity 0.6s ease; }
+.cpx-loader-ready .cpx-loader-count { opacity: 0.18; }
+.cpx-loader-top {
+  position: absolute; top: 24px; left: 32px; right: 32px; display: flex; justify-content: space-between;
+  font-size: 10px; letter-spacing: 0.35em; color: rgba(244, 241, 234, 0.6);
+}
+.cpx-loader-count {
+  position: absolute; left: 28px; bottom: 10px; font-size: clamp(90px, 16vw, 230px); font-weight: 900; line-height: 0.85;
+  letter-spacing: -0.05em; color: #f4f1ea;
+}
+.cpx-loader-count::after { content: '%'; font-size: 0.3em; margin-left: 0.1em; vertical-align: top; opacity: 0.5; }
+.cpx-loader-hint {
+  position: absolute; left: 50%; top: calc(var(--cpx-by) + var(--cpx-bs) * 0.4); transform: translateX(-50%);
+  font-size: 11px; letter-spacing: 0.4em; color: rgba(244, 241, 234, 0.5); white-space: nowrap; transition: color 0.4s ease;
+}
+.cpx-loader-ready .cpx-loader-hint { color: #d7ff3a; animation: cpx-hint 1.6s ease-in-out infinite; }
+@keyframes cpx-hint { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (max-width: 640px) {
+  .cpx-loader-top { left: 18px; right: 18px; flex-direction: column; gap: 6px; }
+  .cpx-loader-count { left: 14px; }
+}
+.cpx-loader { --cpx-by: 52%; --cpx-bs: min(52vmin, 460px); }
+@media (max-width: 760px) { .cpx-loader { --cpx-by: 50%; --cpx-bs: 66vw; } }
+/* The press target sits over the 3D button. */
+.cpx-press {
+  position: absolute; left: 50%; top: var(--cpx-by); width: var(--cpx-bs); height: calc(var(--cpx-bs) * 0.62);
+  transform: translate(-50%, -50%); border-radius: 50%; background: transparent; border: 0; cursor: default;
+}
+.cpx-loader-ready .cpx-press { cursor: pointer; }
+.cpx-press:focus-visible { outline: 2px solid #d7ff3a; outline-offset: 8px; }
+/* Light bursting out of the button on press. */
+.cpx-flash {
+  position: absolute; left: 50%; top: var(--cpx-by); width: var(--cpx-bs); height: var(--cpx-bs); margin: calc(var(--cpx-bs) / -2) 0 0 calc(var(--cpx-bs) / -2);
+  border-radius: 50%; pointer-events: none; opacity: 0; transform: scale(0.2);
+  background: radial-gradient(circle, rgba(255, 255, 240, 0.95) 0%, rgba(215, 255, 58, 0.55) 28%, rgba(215, 255, 58, 0) 70%);
+  mix-blend-mode: screen;
+}
+.cpx-loader-exit .cpx-flash { animation: cpx-flash 1.3s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes cpx-flash { 0% { opacity: 0; transform: scale(0.2); } 12% { opacity: 1; } 100% { opacity: 0; transform: scale(7); } }
+.cpx-loader-exit .cpx-loader-count, .cpx-loader-exit .cpx-loader-top, .cpx-loader-exit .cpx-loader-hint { opacity: 0; transition: opacity 0.3s ease; }
+/* The first screen waits inside the button until it is pressed. */
+html:not(.cpx-in) .cpx-landing [data-intro] { opacity: 0; }
+#cp-hero [data-intro] { transform-style: preserve-3d; will-change: transform; }
+html:not(.cpx-ready) .cpx-hud { opacity: 0; }
+.cpx-hud { transition: opacity 0.8s ease 0.4s; }
+
+/* The hold control is a ring over the 3D button; the button itself is in the scene. */
+.cpx-bigbutton {
+  background: radial-gradient(circle, rgba(7, 7, 10, 0) 55%, rgba(215, 255, 58, 0.08) 100%) !important;
+  color: var(--color-paper) !important; border: 1px solid rgba(244, 241, 234, 0.35);
+  box-shadow: none !important; backdrop-filter: none;
+}
+.cpx-bigbutton > span:first-child { text-shadow: 0 2px 18px rgba(7, 7, 10, 0.9); }
+.cpx-bigbutton-on { border-color: var(--color-volt); transform: scale(0.97); }
