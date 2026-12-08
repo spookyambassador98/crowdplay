@@ -33,6 +33,7 @@ export default defineConfig({
         DB_PATH: '/tmp/crowdplay-e2e.db',
         WEB_ORIGIN: WEB,
         MAIN_BOTS: '5',
+        MODE_BOTS: '3',
         HOST_KEY: 'e2e-host-key',
         STRIPE_SECRET_KEY: 'sk_test_e2e',
         STRIPE_WEBHOOK_SECRET: 'whsec_e2e',
