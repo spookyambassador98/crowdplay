@@ -24,12 +24,13 @@ class LiveServerTest {
     @AfterTest
     fun tearDown() = scope.cancel()
 
+    // A Million Button game can run 2 minutes before the next one opens, so allow a full cycle.
     private fun live(block: suspend () -> Unit) {
         if (server.isBlank()) {
             println("CROWDPLAY_SERVER not set: skipping live test")
             return
         }
-        runBlocking { withTimeout(90_000) { block() } }
+        runBlocking { withTimeout(240_000) { block() } }
     }
 
     private fun client(room: String): LiveClient =
