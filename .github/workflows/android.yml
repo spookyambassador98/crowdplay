@@ -1,0 +1,89 @@
+# Builds the native Android app, plays every game against a real server, and publishes the APK.
+name: Android app
+on:
+  push:
+    paths:
+      - 'android/**'
+      - 'server/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - name: Start the realtime server from this commit
+        working-directory: .
+        run: |
+          pnpm install --frozen-lockfile --filter server
+          cd server
+          DB_PATH=/tmp/cp.db PORT=8787 nohup npx tsx src/index.ts > /tmp/server.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS localhost:8787/health && exit 0; sleep 1; done
+          cat /tmp/server.log; exit 1
+
+      - name: Protocol tests (reducer + live games against the server)
+        env:
+          CROWDPLAY_SERVER: http://localhost:8787
+        run: ./gradlew :protocol:test --stacktrace
+
+      - name: Build the APK
+        run: ./gradlew :app:assembleRelease --stacktrace
+
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk out/Crowdplay.apk
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Crowdplay-apk
+          path: android/out/Crowdplay.apk
+
+      - name: Publish as a downloadable release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          TAG=android-latest
+          git tag -f "$TAG"
+          git push -f origin "refs/tags/$TAG"
+          NOTES="Native Android app for Crowdplay (Kotlin + Jetpack Compose). Build ${GITHUB_RUN_NUMBER} from ${BRANCH} @ ${GITHUB_SHA::7}. On the phone: download Crowdplay.apk below, open it, allow installing from this source."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Crowdplay for Android" --notes "$NOTES" --prerelease
+          else
+            gh release create "$TAG" --title "Crowdplay for Android" --notes "$NOTES" --prerelease
+          fi
+          gh release upload "$TAG" out/Crowdplay.apk --clobber
+
+      - name: Server log
+        if: always()
+        run: tail -50 /tmp/server.log || true
