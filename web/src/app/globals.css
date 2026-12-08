@@ -40,27 +40,6 @@ body {
   color: transparent;
 }
 
-/* Film grain over everything, cheap: one tiny SVG noise tile. */
-.cp-grain {
-  pointer-events: none;
-  position: fixed;
-  inset: -50%;
-  z-index: 60;
-  opacity: 0.06;
-  /* Pre-rendered noise tile: an SVG feTurbulence filter here cost ~0.5 s of main-thread raster on mobile. */
-  background-image: url('/grain.png');
-  will-change: transform;
-  animation: cp-grain 1.2s steps(6) infinite;
-}
-
-@keyframes cp-grain {
-  0% { transform: translate(0, 0); }
-  20% { transform: translate(-3%, 2%); }
-  40% { transform: translate(2%, -4%); }
-  60% { transform: translate(-4%, -2%); }
-  80% { transform: translate(3%, 3%); }
-  100% { transform: translate(0, 0); }
-}
 
 @keyframes cp-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
@@ -93,7 +72,7 @@ body {
 .cp-float { animation: cp-float 1.1s ease-out forwards; }
 
 @media (prefers-reduced-motion: reduce) {
-  .cp-grain, .cp-pulse, .cp-pop, .cp-rise, .cp-float { animation: none !important; }
+  .cp-pulse, .cp-pop, .cp-rise, .cp-float { animation: none !important; }
 }
 
 /* Hero headline: chars flip up from below, staggered by inline delay. */
@@ -303,11 +282,14 @@ html.cpx-cursor-on, html.cpx-cursor-on a, html.cpx-cursor-on button { cursor: no
 .cpx-landing .cp-iris { text-shadow: none; filter: drop-shadow(0 2px 18px rgba(7, 7, 10, 0.8)); }
 
 /* ── The Button: loader, hold control ── */
-.cpx-loader {
+.cpx-loader::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(60% 60% at 50% 55%, transparent 0%, rgba(7, 7, 10, 0.55) 100%);
-  transition: opacity 0.8s ease 0.25s;
+  transition: opacity 0.9s ease 0.2s;
 }
-.cpx-loader-exit { opacity: 0; }
+.cpx-loader-exit::before { opacity: 0; }
+.cpx-loader-count { transition: opacity 0.6s ease; }
+.cpx-loader-ready .cpx-loader-count { opacity: 0.18; }
 .cpx-loader-top {
   position: absolute; top: 24px; left: 32px; right: 32px; display: flex; justify-content: space-between;
   font-size: 10px; letter-spacing: 0.35em; color: rgba(244, 241, 234, 0.6);
@@ -317,12 +299,38 @@ html.cpx-cursor-on, html.cpx-cursor-on a, html.cpx-cursor-on button { cursor: no
   letter-spacing: -0.05em; color: #f4f1ea;
 }
 .cpx-loader-count::after { content: '%'; font-size: 0.3em; margin-left: 0.1em; vertical-align: top; opacity: 0.5; }
-.cpx-loader-hint { position: absolute; right: 32px; bottom: 34px; font-size: 10px; letter-spacing: 0.35em; color: #d7ff3a; }
+.cpx-loader-hint {
+  position: absolute; left: 50%; top: calc(var(--cpx-by) + var(--cpx-bs) * 0.4); transform: translateX(-50%);
+  font-size: 11px; letter-spacing: 0.4em; color: rgba(244, 241, 234, 0.5); white-space: nowrap; transition: color 0.4s ease;
+}
+.cpx-loader-ready .cpx-loader-hint { color: #d7ff3a; animation: cpx-hint 1.6s ease-in-out infinite; }
+@keyframes cpx-hint { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 @media (max-width: 640px) {
   .cpx-loader-top { left: 18px; right: 18px; flex-direction: column; gap: 6px; }
   .cpx-loader-count { left: 14px; }
-  .cpx-loader-hint { right: 18px; }
 }
+.cpx-loader { --cpx-by: 52%; --cpx-bs: min(52vmin, 460px); }
+@media (max-width: 760px) { .cpx-loader { --cpx-by: 50%; --cpx-bs: 66vw; } }
+/* The press target sits over the 3D button. */
+.cpx-press {
+  position: absolute; left: 50%; top: var(--cpx-by); width: var(--cpx-bs); height: calc(var(--cpx-bs) * 0.62);
+  transform: translate(-50%, -50%); border-radius: 50%; background: transparent; border: 0; cursor: default;
+}
+.cpx-loader-ready .cpx-press { cursor: pointer; }
+.cpx-press:focus-visible { outline: 2px solid #d7ff3a; outline-offset: 8px; }
+/* Light bursting out of the button on press. */
+.cpx-flash {
+  position: absolute; left: 50%; top: var(--cpx-by); width: var(--cpx-bs); height: var(--cpx-bs); margin: calc(var(--cpx-bs) / -2) 0 0 calc(var(--cpx-bs) / -2);
+  border-radius: 50%; pointer-events: none; opacity: 0; transform: scale(0.2);
+  background: radial-gradient(circle, rgba(255, 255, 240, 0.95) 0%, rgba(215, 255, 58, 0.55) 28%, rgba(215, 255, 58, 0) 70%);
+  mix-blend-mode: screen;
+}
+.cpx-loader-exit .cpx-flash { animation: cpx-flash 1.3s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes cpx-flash { 0% { opacity: 0; transform: scale(0.2); } 12% { opacity: 1; } 100% { opacity: 0; transform: scale(7); } }
+.cpx-loader-exit .cpx-loader-count, .cpx-loader-exit .cpx-loader-top, .cpx-loader-exit .cpx-loader-hint { opacity: 0; transition: opacity 0.3s ease; }
+/* The first screen waits inside the button until it is pressed. */
+html:not(.cpx-in) .cpx-landing [data-intro] { opacity: 0; }
+#cp-hero [data-intro] { transform-style: preserve-3d; will-change: transform; }
 html:not(.cpx-ready) .cpx-hud { opacity: 0; }
 .cpx-hud { transition: opacity 0.8s ease 0.4s; }
 

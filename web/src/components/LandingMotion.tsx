@@ -17,8 +17,9 @@ const mix = (a: number, b: number, p: number) => a + (b - a) * p;
 export function LandingMotion() {
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setTarget({ x: 0.86, zoom: 0.84 });
-      return;
+      const still = () => setTarget({ x: 0.86, zoom: 0.84 });
+      window.addEventListener('cp:ready', still, { once: true });
+      return () => window.removeEventListener('cp:ready', still);
     }
     let cleanup = () => {};
     let cancelled = false;
@@ -163,8 +164,7 @@ export function LandingMotion() {
       };
     };
 
-    if (document.documentElement.classList.contains('cpx-ready')) start();
-    else window.addEventListener('cp:ready', start, { once: true });
+    window.addEventListener('cp:ready', start, { once: true });
     return () => {
       cancelled = true;
       window.removeEventListener('cp:ready', start);

@@ -33,7 +33,6 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <HideOnHome>
           <Footer />
         </HideOnHome>
-        <div className="cp-grain" aria-hidden />
       </body>
     </html>
   );

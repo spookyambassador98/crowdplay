@@ -2,6 +2,10 @@ import { test, expect } from './fixtures';
 
 test('landing shows the live room and leads to play', async ({ page }) => {
   await page.goto('/');
+  // The site waits inside one big button until it is pressed.
+  await expect(page.getByTestId('press')).toBeEnabled({ timeout: 10_000 });
+  await page.getByTestId('press').click();
+  await expect(page.getByTestId('press')).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('ONE HOST.');
   await expect(page.getByTestId('hud-live')).toContainText('WATCHING');
   await expect(page.getByTestId('hud-count')).toHaveText('1,000,000');
