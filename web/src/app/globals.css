@@ -357,7 +357,8 @@ main :is(h1, h2) {
 
 /* ── Inner pages ── */
 .cp-backdrop { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; }
-.cp-page { transform-style: preserve-3d; overflow-x: clip; }
+/* No transform or transform-style here: either would trap the landing's fixed layers (canvas, preloader, HUD) inside this wrapper. */
+.cp-page { overflow-x: clip; }
 /* Cards lean toward the pointer in 3D and catch a little light. */
 .cp-tilt {
   transform: perspective(900px) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg));
