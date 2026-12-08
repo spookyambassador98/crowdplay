@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { Store, sanitizeName, type Account } from './db.js';
-import { Room, type Player, type RoundKind } from './room.js';
+import { Room, type Player, type RoundKind, type ShowMode } from './room.js';
 import { CATALOG, HttpError, Shop } from './shop.js';
 import { ACHIEVEMENTS, levelFor } from './progression.js';
 import { QUESTIONS } from './questions.js';
@@ -36,11 +36,38 @@ rooms.set(
   }),
 );
 
+// One public room per game, so a player can pick what to play. LIVE runs them all in turn.
+const MODE_BOTS = Number(process.env.MODE_BOTS ?? 24);
+const GAME_ROOMS: { code: string; mode: ShowMode }[] = [
+  { code: 'SURVIVE', mode: 'survival' },
+  { code: 'STEER', mode: 'crowd' },
+  { code: 'HOLD', mode: 'hold' },
+  { code: 'QUIZ', mode: 'quiz' },
+];
+if (process.env.GAME_ROOMS !== '0') {
+  for (const g of GAME_ROOMS) {
+    rooms.set(
+      g.code,
+      new Room(store, {
+        code: g.code,
+        mode: g.mode,
+        hostKey: randomBytes(12).toString('base64url'),
+        autopilot: true,
+        bots: MODE_BOTS,
+        tickMs: TICK_MS,
+        frameBudget: FRAME_BUDGET,
+        survivalSims: SURVIVAL_SIMS,
+      }),
+    );
+  }
+}
+const PUBLIC_ROOMS = new Set([MAIN_ROOM, ...GAME_ROOMS.map((g) => g.code)]);
+
 // Rooms made from the host page expire after two idle hours.
 setInterval(() => {
   const cutoff = Date.now() - 2 * 3600_000;
   for (const [code, room] of rooms) {
-    if (code !== MAIN_ROOM && room.lastActivity < cutoff && room.viewerCount === 0) {
+    if (!PUBLIC_ROOMS.has(code) && room.lastActivity < cutoff && room.viewerCount === 0) {
       room.dispose();
       rooms.delete(code);
     }
@@ -126,6 +153,18 @@ const server = http.createServer(async (req, res) => {
   const parts = path.split('/').filter(Boolean);
   try {
     if (path === '/health') return json(res, 200, { ok: true });
+
+    // The game picker on /play: public rooms and who is in them right now.
+    if (path === '/api/lobby' && req.method === 'GET') {
+      return json(res, 200, {
+        rooms: [...PUBLIC_ROOMS].flatMap((code) => {
+          const r = rooms.get(code);
+          if (!r) return [];
+          const i = r.info();
+          return [{ code, mode: i.mode, viewers: i.viewers, players: i.players, phase: i.phase, show: i.show }];
+        }),
+      });
+    }
 
     if (path === '/api/metrics' && req.method === 'GET') {
       const mem = process.memoryUsage();

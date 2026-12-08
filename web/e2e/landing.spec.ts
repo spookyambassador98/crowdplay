@@ -25,3 +25,14 @@ test('build notes page renders the architecture and protocol', async ({ page }) 
   await expect(page.getByText('Serialize once, send N times.')).toBeVisible();
   await expect(page.getByText('client → server', { exact: false })).toBeVisible();
 });
+
+test('play: pick a game switches to its own live room', async ({ page }) => {
+  await page.goto('/play');
+  await expect(page.getByTestId('room-code')).toHaveText('LIVE');
+  await expect(page.getByTestId('game-LIVE')).toHaveAttribute('aria-current', 'page');
+  await page.getByTestId('game-QUIZ').click();
+  await expect(page).toHaveURL(/room=QUIZ/);
+  await expect(page.getByTestId('room-code')).toHaveText('QUIZ');
+  await expect(page.getByTestId('game-QUIZ')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('game-SURVIVE')).toContainText('IN');
+});

@@ -10,6 +10,7 @@ import { Toasts } from './Toasts';
 import { SurvivalStage } from './SurvivalStage';
 import { CrowdStage } from './CrowdStage';
 import { HoldStage } from './HoldStage';
+import { GamePicker } from './GamePicker';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 const CHOICE_COLORS = ['bg-volt text-ink', 'bg-sky text-ink', 'bg-hot text-ink', 'bg-sun text-ink'];
@@ -17,11 +18,21 @@ const CHOICE_COLORS = ['bg-volt text-ink', 'bg-sky text-ink', 'bg-hot text-ink',
 export function PlayClient() {
   const params = useSearchParams();
   const room = (params.get('room') ?? 'LIVE').toUpperCase();
+  return (
+    <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 lg:pt-10">
+      <GamePicker room={room} />
+      {/* Keyed by room: switching games starts a fresh connection and a clean state. */}
+      <LiveRoom key={room} room={room} />
+    </div>
+  );
+}
+
+function LiveRoom({ room }: { room: string }) {
   const { account } = useAccount();
   const { state, answer, tap, vote, hold, dismiss } = useLive({ room, enabled: !!account });
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[1fr_340px] lg:py-10">
+    <div className="grid gap-6 pb-6 lg:grid-cols-[1fr_340px] lg:pb-10">
       <section className="min-w-0">
         <StatusBar state={state} name={account?.name} />
         <Stage state={state} onAnswer={answer} onTap={tap} onVote={vote} onHold={hold} />

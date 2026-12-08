@@ -50,8 +50,13 @@ const MAX_BUFFERED = 1 << 20;
 /** Text frames, no per-message compression. */
 const SEND_OPTS = { binary: false, compress: false } as const;
 
+/** What a room's autopilot runs: every headline mode in turn, or one game only. */
+export type ShowMode = 'mix' | 'survival' | 'crowd' | 'hold' | 'quiz';
+
 export interface RoomOptions {
   code: string;
+  /** Autopilot programme; default 'mix'. */
+  mode?: ShowMode;
   hostKey: string;
   autopilot: boolean;
   bots?: number;
@@ -65,6 +70,7 @@ export interface RoomOptions {
 export class Room {
   readonly code: string;
   readonly hostKey: string;
+  readonly mode: ShowMode;
   autopilot: boolean;
   readonly createdAt = Date.now();
   lastActivity = Date.now();
@@ -109,6 +115,7 @@ export class Room {
   ) {
     this.code = opts.code;
     this.hostKey = opts.hostKey;
+    this.mode = opts.mode ?? 'mix';
     this.autopilot = opts.autopilot;
     this.botCount = opts.bots ?? 0;
     this.tickMs = opts.tickMs ?? 100;
@@ -592,13 +599,20 @@ export class Room {
   private autopilotStep(): void {
     if (!this.autopilot) return;
     if (this.phase !== 'idle') return this.scheduleAutopilot(1_000);
-    if (!this.survivalThisShow && this.roundsInShow === 0) {
-      // Every show opens with a headline mode, rotating, then regular rounds.
-      const mode = this.show % 3;
+    const single = this.mode === 'survival' || this.mode === 'crowd' || this.mode === 'hold';
+    // A one-game room runs its headline mode back to back: a short break, then the next show.
+    if (single && this.survivalThisShow) {
+      this.resetShow();
+      return;
+    }
+    if (this.mode !== 'quiz' && !this.survivalThisShow && this.roundsInShow === 0) {
+      // A mixed show opens with a headline mode, rotating, then regular rounds.
+      const pick = single ? this.mode : (['hold', 'survival', 'crowd'] as const)[this.show % 3];
       const out =
-        mode === 1 ? this.startSurvival(this.survivalSims) : mode === 2 ? this.startCrowd(this.survivalSims, true) : this.startHold(this.survivalSims, true);
+        pick === 'survival' ? this.startSurvival(this.survivalSims) : pick === 'crowd' ? this.startCrowd(this.survivalSims, true) : this.startHold(this.survivalSims, true);
       if (out.ok) return this.scheduleAutopilot(5_000);
       this.survivalThisShow = true;
+      if (single) return this.scheduleAutopilot(5_000);
     }
     if (this.roundsInShow >= ROUNDS_PER_SHOW) {
       this.resetShow();
@@ -790,6 +804,7 @@ export class Room {
   info() {
     return {
       code: this.code,
+      mode: this.mode,
       viewers: this.viewerCount,
       players: this.players.size,
       phase: this.phase,
