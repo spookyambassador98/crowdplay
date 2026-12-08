@@ -54,6 +54,10 @@ export function HoldStage({ state, onHold }: { state: LiveState; onHold: (down: 
   const readyLeft = hd.readyAt ? Math.max(0, hd.readyAt - now) : 0;
   const d = hd.distraction && hd.phase === 'live' ? hd.distraction : null;
   const [fx, setFx] = useState<Hold['distraction']>(null);
+  // The final screen belongs to the winner: no distraction over or after the reveal.
+  useEffect(() => {
+    if (hd.phase !== 'live') setFx(null);
+  }, [hd.phase]);
   useEffect(() => {
     if (!d) return;
     setFx(d);
@@ -63,7 +67,7 @@ export function HoldStage({ state, onHold }: { state: LiveState; onHold: (down: 
 
   return (
     <div
-      className={`relative flex min-h-[500px] flex-col items-center sm:min-h-[396px] ${fx?.kind === 'quake' ? 'cp-quake' : ''}`}
+      className={`relative flex min-h-[500px] flex-col items-center sm:min-h-[396px] ${fx?.kind === 'quake' && hd.phase === 'live' ? 'cp-quake' : ''}`}
       data-testid="hold"
       data-hd-phase={hd.phase}
       data-you={hd.you}
@@ -105,7 +109,7 @@ export function HoldStage({ state, onHold }: { state: LiveState; onHold: (down: 
           </button>
         )}
         {hd.phase === 'end' && <Winners hd={hd} youId={state.you?.id} />}
-        {fx && <Distraction kind={fx.kind} onBait={() => onHold(false)} />}
+        {fx && hd.phase === 'live' && <Distraction kind={fx.kind} onBait={() => onHold(false)} />}
       </div>
 
       <p className="min-h-10 text-center text-sm text-mute" data-testid="hd-status">
