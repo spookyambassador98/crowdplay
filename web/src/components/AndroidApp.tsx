@@ -1,5 +1,5 @@
-/** The native Android app (android/ in this repo), rebuilt by CI on every push to main. */
-export const APK_URL = 'https://github.com/spookyambassador98/crowdplay/releases/download/android-latest/Crowdplay.apk';
+/** The native Android app (android/ in this repo), rebuilt by CI on every push to main and served from the site at /Crowdplay.apk. */
+export const APK_URL = '/Crowdplay.apk';
 
 export function AndroidIcon({ className = 'h-4 w-4' }: { className?: string }) {
   return (
